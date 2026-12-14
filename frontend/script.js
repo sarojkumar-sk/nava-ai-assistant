@@ -429,12 +429,24 @@ async function sendDocument(promptText) {
     if (hasRefreshToken && typeof refreshSession === 'function') {
       const refreshed = await refreshSession();
       if (!refreshed) {
-        if (typeof clearSession === 'function') clearSession();
-        window.location.href = 'login.html';
-        return;
+        // Refresh failed — could be a network hiccup or truly expired.
+        // Check if the token is still technically valid (not yet past hard expiry).
+        // If so, proceed rather than kicking the user out — the backend will
+        // accept it until it actually expires.
+        const hardExpired = session.expires_at &&
+          session.expires_at <= Math.floor(Date.now() / 1000);
+        if (hardExpired) {
+          // Token is truly past its expiry — must redirect
+          if (typeof clearSession === 'function') clearSession();
+          window.location.href = 'login.html';
+          return;
+        }
+        // Token is within the 60 s pre-expiry buffer but not yet expired —
+        // fall through and use it. The backend will tell us if it's rejected.
       }
-      // Refreshed — fall through to populate UI
+      // Refreshed (or still valid) — fall through to populate UI
     } else {
+      // No session at all — redirect to login
       if (typeof clearSession === 'function') clearSession();
       window.location.href = 'login.html';
       return;
@@ -578,9 +590,9 @@ function closeSidebar() {
   const sidebar = document.getElementById('sidebar');
   const overlay = document.getElementById('sidebarOverlay');
   const toggle  = document.getElementById('sidebarToggle');
-  sidebar.classList.remove('open');
-  overlay.classList.remove('visible');
-  toggle.setAttribute('aria-expanded', 'false');
+  if (sidebar) sidebar.classList.remove('open');
+  if (overlay) overlay.classList.remove('visible');
+  if (toggle)  toggle.setAttribute('aria-expanded', 'false');
 }
 
 // ============================================================
@@ -620,8 +632,11 @@ async function checkConnection() {
 }
 
 function setStatus(state, label) {
-  // Sidebar status bar
-  statusBar.className     = `sidebar-status ${state}`;
+  // Sidebar status bar — preserve any existing base classes, only update the state modifier.
+  // On index.html the base class is 'sidebar-status'; on command_center.html it is
+  // 'cc-nav-status'. We detect the base class from the current classList and keep it.
+  const baseClass = statusBar.classList.contains('cc-nav-status') ? 'cc-nav-status' : 'sidebar-status';
+  statusBar.className     = `${baseClass} ${state}`;
   statusLabel.textContent = label;
 
   // Mobile dot
@@ -1155,8 +1170,20 @@ async function sendMessage() {
     // On errors we skip the animation and just hide immediately.
     if (!res.ok) {
       hideThinking();
-      // 401: session expired or invalid → redirect to login
+      // 401: token may have just expired — try a silent refresh before redirecting.
+      // This prevents the page from kicking the user out during normal use when
+      // the token expires mid-session.
       if (res.status === 401) {
+        const refreshed = (typeof refreshSession === 'function') ? await refreshSession() : false;
+        if (refreshed) {
+          // Token refreshed — retry the message once with the new token
+          unlockInput();
+          userInput.value = message;
+          autoResizeTextarea(userInput);
+          sendMessage();
+          return;
+        }
+        // Refresh failed — session is truly gone, redirect to login
         if (typeof clearSession === 'function') clearSession();
         window.location.href = 'login.html';
         return;
@@ -1255,11 +1282,7 @@ async function handleServerResponse(data) {
 
   // ── Android tool call ────────────────────────────────────
   if (type === 'android_tool_call') {
-    addMessage(
-      data.response ||
-      'Android tool dispatched. Nova Companion app check karo.',
-      'bot'
-    );
+    await _executeAndroidToolCall(data);
     return;
   }
 
@@ -1268,8 +1291,336 @@ async function handleServerResponse(data) {
 }
 
 // ============================================================
-//  CONFIRMATION MODAL
+//  ANDROID TOOL CALL DISPATCHER
+//
+//  Called when handleServerResponse receives type=android_tool_call.
+//  Replaces the old no-op stub that only showed a message.
+//
+//  Flow:
+//    1. Show confirmation modal for sensitive tools (call/sms).
+//    2. POST to /android/dispatch with the user's JWT.
+//       The backend holds NOVA_ADMIN_KEY — the browser never sees it.
+//    3. Poll GET /device/result/{command_id} until ready or timeout.
+//    4. Display the result honestly in the chat.
+//
+//  If no device is connected, or if /android/dispatch is unavailable
+//  (e.g. NOVA_ADMIN_KEY not set on server), show a clear error.
 // ============================================================
+
+const _ANDROID_HIGH_RISK = new Set([
+  'CALL_CONTACT', 'SEND_SMS', 'SEND_MESSAGE',
+]);
+
+/**
+ * Execute an Android tool call received from the agent.
+ * @param {object} data  — the full response object from /chat
+ */
+async function _executeAndroidToolCall(data) {
+  const intent     = data.intent     || '';
+  const parameters = data.parameters || {};
+  const nlReply    = data.response   || '';
+
+  // Show the agent's natural-language reply first if present
+  if (nlReply) addMessage(nlReply, 'bot');
+
+  // Confirmation for sensitive tools
+  const needsConfirm = _ANDROID_HIGH_RISK.has(intent) || data.requires_confirmation;
+  if (needsConfirm) {
+    const confirmed = await showConfirmation(intent, parameters);
+    if (!confirmed) {
+      addMessage('Action cancel kar diya. 👍', 'bot');
+      return;
+    }
+  }
+
+  // Build a tool card while dispatch is in-flight
+  const statusCard = addToolCard(
+    _androidToolIcon(intent),
+    _androidToolLabel(intent),
+    'Phone ko command bhej raha hun…',
+  );
+
+  const authHeader = (typeof getAuthHeader === 'function') ? getAuthHeader() : null;
+  if (!authHeader) {
+    _updateAndroidCard(statusCard, '⚠️', 'Login required', 'Android tools ke liye login karo.');
+    return;
+  }
+
+  // ── Dispatch ─────────────────────────────────────────────────────────
+  let commandId = null;
+  let deviceName = '';
+
+  try {
+    const res = await fetch(`${window.API_BASE_URL}/android/dispatch`, {
+      method:  'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': authHeader },
+      body:    JSON.stringify({ intent, parameters }),
+      signal:  AbortSignal.timeout(10_000),
+    });
+
+    const dispatchData = await res.json();
+
+    if (!res.ok || !dispatchData.ok) {
+      const msg = dispatchData.message || `Dispatch failed (HTTP ${res.status}).`;
+      _updateAndroidCard(statusCard, '⚠️', 'Dispatch Failed', msg);
+      return;
+    }
+
+    commandId  = dispatchData.command_id;
+    deviceName = dispatchData.device_name || 'your phone';
+    _updateAndroidCard(statusCard, '📡', _androidToolLabel(intent),
+      `Command sent to ${deviceName}. Waiting for response…`);
+
+  } catch (err) {
+    const msg = (err.name === 'AbortError' || err.name === 'TimeoutError')
+      ? 'Dispatch timeout. Backend slow hai ya band hai.'
+      : 'Dispatch nahi ho saka. Backend check karo.';
+    _updateAndroidCard(statusCard, '⚠️', 'Dispatch Error', msg);
+    return;
+  }
+
+  if (!commandId) return;
+
+  // ── Poll for result ───────────────────────────────────────────────────
+  // Polls GET /device/result/{command_id} every 2 s for up to 30 s.
+  const POLL_INTERVAL_MS = 2000;
+  const MAX_WAIT_MS      = 30_000;
+  const started          = Date.now();
+
+  while (Date.now() - started < MAX_WAIT_MS) {
+    await new Promise(r => setTimeout(r, POLL_INTERVAL_MS));
+
+    try {
+      const pollRes = await fetch(
+        `${window.API_BASE_URL}/device/result/${encodeURIComponent(commandId)}`,
+        { method: 'GET', headers: { 'Authorization': authHeader },
+          signal: AbortSignal.timeout(6000) }
+      );
+
+      if (!pollRes.ok) continue;
+
+      const pollData = await pollRes.json();
+      if (!pollData.ready) continue;
+
+      // Result received
+      const result = pollData.result || {};
+      const status = result.status || 'unknown';
+      const detail = result.detail || '';
+
+      const statusIcons = {
+        success:          '✅',
+        cancelled:        '❌',
+        failed:           '⚠️',
+        permission_denied: '🚫',
+      };
+      const icon = statusIcons[status] || '📱';
+
+      _updateAndroidCard(
+        statusCard,
+        icon,
+        `${_androidToolLabel(intent)} — ${status}`,
+        detail || `Status: ${status}`,
+        result.data,
+      );
+
+      // Speak a brief confirmation if auto-speak is on
+      if (status === 'success') {
+        speak(`${_androidToolLabel(intent)} complete ho gaya.`);
+      }
+      return;
+
+    } catch { /* poll error — keep trying */ }
+  }
+
+  // Timed out
+  _updateAndroidCard(statusCard, '⏰', _androidToolLabel(intent),
+    'Phone ne jawab nahi diya. Nova Companion app open hai?');
+}
+
+/** Update the body text of an existing tool card. */
+function _updateAndroidCard(cardEl, icon, header, bodyText, extraData) {
+  if (!cardEl) return;
+  const headerEl = cardEl.querySelector('.tool-header');
+  const bodyEl   = cardEl.querySelector('.tool-body');
+  if (headerEl) headerEl.textContent = `${icon} ${header}`;
+  if (bodyEl) {
+    bodyEl.textContent = bodyText;
+
+    // ── Multi-match contact list (CALL_CONTACT search result) ────
+    // When the device returns data.matches[], render each contact with
+    // "Call" and "SMS" buttons so the user can dispatch a follow-up
+    // action without typing again.
+    if (extraData && Array.isArray(extraData.matches) && extraData.matches.length > 0) {
+      const list = document.createElement('div');
+      list.style.cssText = 'margin-top:10px;display:flex;flex-direction:column;gap:8px;';
+
+      extraData.matches.slice(0, 5).forEach(m => {
+        const name    = m.name  || '(unknown)';
+        const numbers = Array.isArray(m.phone_numbers) ? m.phone_numbers : [];
+        const phone   = numbers[0] || '';   // use first number for quick-dispatch
+
+        const row = document.createElement('div');
+        row.style.cssText = 'display:flex;align-items:center;gap:8px;flex-wrap:wrap;';
+
+        const nameSpan = document.createElement('span');
+        nameSpan.style.cssText = 'flex:1;font-size:0.82rem;color:var(--text-primary);';
+        nameSpan.textContent   = `${name}${numbers.length > 1 ? ` (${numbers.length} numbers)` : phone ? `: ${phone}` : ''}`;
+        row.appendChild(nameSpan);
+
+        if (phone) {
+          // "Call" button — dispatches CALL_CONTACT with the specific phone_number
+          const callBtn = document.createElement('button');
+          callBtn.textContent = '📞 Call';
+          callBtn.style.cssText = 'font-size:0.75rem;padding:4px 10px;border-radius:6px;border:1px solid rgba(52,211,153,0.4);background:rgba(52,211,153,0.1);color:#34d399;cursor:pointer;';
+          callBtn.addEventListener('click', () => {
+            _dispatchAndroidFollowUp('CALL_CONTACT', { phone_number: phone });
+          });
+          row.appendChild(callBtn);
+
+          // "SMS" button — dispatches SEND_SMS
+          const smsBtn = document.createElement('button');
+          smsBtn.textContent = '💬 SMS';
+          smsBtn.style.cssText = 'font-size:0.75rem;padding:4px 10px;border-radius:6px;border:1px solid rgba(124,110,248,0.4);background:rgba(124,110,248,0.1);color:var(--accent-2);cursor:pointer;';
+          smsBtn.addEventListener('click', () => {
+            // Fill the input box with a prompt so the user can type the message
+            const inp = document.getElementById('userInput');
+            if (inp) {
+              inp.value = `SMS ${phone} `;
+              if (typeof autoResizeTextarea === 'function') autoResizeTextarea(inp);
+              inp.focus();
+            }
+          });
+          row.appendChild(smsBtn);
+        }
+
+        list.appendChild(row);
+      });
+
+      bodyEl.appendChild(list);
+    }
+
+    // ── Contacts list from GET_CONTACTS ──────────────────────────
+    if (extraData && Array.isArray(extraData.contacts)) {
+      const list = document.createElement('div');
+      list.style.cssText = 'margin-top:8px;display:flex;flex-direction:column;gap:4px;';
+      extraData.contacts.slice(0, 8).forEach(c => {
+        const numbers = Array.isArray(c.phone_numbers) ? c.phone_numbers : [];
+        const li = document.createElement('div');
+        li.style.cssText = 'font-size:0.8rem;color:var(--text-primary);';
+        li.textContent = `${c.name || '?'}: ${numbers.join(', ') || 'no number'}`;
+        list.appendChild(li);
+      });
+      bodyEl.appendChild(list);
+    }
+  }
+}
+
+/**
+ * Dispatch a follow-up Android command without going through the agent loop.
+ * Used by the multi-match contact disambiguation buttons.
+ * Shows a confirmation modal before dispatching.
+ */
+async function _dispatchAndroidFollowUp(intent, parameters) {
+  const confirmed = await showConfirmation(intent, parameters);
+  if (!confirmed) {
+    addMessage('Action cancel kar diya. 👍', 'bot');
+    return;
+  }
+
+  const authHeader = (typeof getAuthHeader === 'function') ? getAuthHeader() : null;
+  if (!authHeader) {
+    addMessage('Follow-up dispatch ke liye login karo.', 'error');
+    return;
+  }
+
+  const statusCard = addToolCard(
+    _androidToolIcon(intent),
+    _androidToolLabel(intent),
+    'Phone ko command bhej raha hun…',
+  );
+
+  try {
+    const res = await fetch(`${window.API_BASE_URL}/android/dispatch`, {
+      method:  'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': authHeader },
+      body:    JSON.stringify({ intent, parameters }),
+      signal:  AbortSignal.timeout(10_000),
+    });
+    const data = await res.json();
+
+    if (!res.ok || !data.ok) {
+      _updateAndroidCard(statusCard, '⚠️', 'Dispatch Failed', data.message || `HTTP ${res.status}`);
+      return;
+    }
+
+    const commandId  = data.command_id;
+    const deviceName = data.device_name || 'your phone';
+    _updateAndroidCard(statusCard, '📡', _androidToolLabel(intent),
+      `Command sent to ${deviceName}. Waiting for response…`);
+
+    // Poll for result (same loop as _executeAndroidToolCall)
+    const POLL_MS  = 2000;
+    const MAX_MS   = 30_000;
+    const started  = Date.now();
+
+    while (Date.now() - started < MAX_MS) {
+      await new Promise(r => setTimeout(r, POLL_MS));
+      try {
+        const pr = await fetch(
+          `${window.API_BASE_URL}/device/result/${encodeURIComponent(commandId)}`,
+          { headers: { 'Authorization': authHeader }, signal: AbortSignal.timeout(6000) }
+        );
+        if (!pr.ok) continue;
+        const pd = await pr.json();
+        if (!pd.ready) continue;
+
+        const result = pd.result || {};
+        const statusIcons = { success:'✅', cancelled:'❌', failed:'⚠️', permission_denied:'🚫' };
+        _updateAndroidCard(statusCard, statusIcons[result.status] || '📱',
+          `${_androidToolLabel(intent)} — ${result.status}`,
+          result.detail || `Status: ${result.status}`);
+        if (result.status === 'success') speak(`${_androidToolLabel(intent)} complete ho gaya.`);
+        return;
+      } catch { /* keep polling */ }
+    }
+    _updateAndroidCard(statusCard, '⏰', _androidToolLabel(intent),
+      'Phone ne jawab nahi diya. Nova Companion app open hai?');
+
+  } catch (err) {
+    _updateAndroidCard(statusCard, '⚠️', 'Dispatch Error',
+      (err.name === 'AbortError' || err.name === 'TimeoutError')
+        ? 'Dispatch timeout.'
+        : 'Dispatch nahi ho saka.');
+  }
+}
+
+/** Human-readable label for an Android intent. */
+function _androidToolLabel(intent) {
+  const labels = {
+    CALL_CONTACT:  'Phone Call',
+    SEND_SMS:      'SMS',
+    SEND_MESSAGE:  'SMS',
+    SET_ALARM:     'Alarm',
+    GET_CONTACTS:  'Contacts',
+    PLAY_YOUTUBE:  'YouTube (Android)',
+    OPEN_APP:      'Open App',
+  };
+  return labels[intent] || intent;
+}
+
+/** Icon emoji for an Android intent. */
+function _androidToolIcon(intent) {
+  const icons = {
+    CALL_CONTACT:  '📞',
+    SEND_SMS:      '💬',
+    SEND_MESSAGE:  '💬',
+    SET_ALARM:     '⏰',
+    GET_CONTACTS:  '👤',
+    PLAY_YOUTUBE:  '▶️',
+    OPEN_APP:      '📱',
+  };
+  return icons[intent] || '📱';
+}
 // ── Risk classification (mirrors backend ToolRiskLevel) ──────
 // HIGH = requires_confirmation always shown (destructive / real-world impact)
 // LOW  = runs directly, no modal
@@ -1287,6 +1638,7 @@ const HIGH_RISK_TOOLS = new Set([
   'WHATSAPP_MESSAGE', // medium — opens wa.me link
   'PHONE_CALL',       // medium — opens tel: link
   'SEND_EMAIL',       // medium — opens mailto: link
+  'OPEN_APP',         // medium — launches local application (desktop only)
   '_DELETE_CONVERSATION',  // internal — sidebar delete button
 ]);
 
@@ -1301,6 +1653,12 @@ const TOOL_CONFIRM_META = {
   RECALL_MEMORY:  null,   // runs directly — read-only
 
   // ── Medium / High-risk (modal required) ──────────────────
+  OPEN_APP: {
+    icon:      '🖥️',
+    title:     'App launch karna hai?',
+    body:      'Nova yeh application kholna chahti hai:',
+    getDetail: (p) => p.app_id ? `App: ${p.app_id}` : '(unknown app)',
+  },
   OPEN_WEBSITE: {
     icon:      '🌐',
     title:     'Website kholni hai?',
@@ -1430,6 +1788,7 @@ async function executeTool(intent, parameters, extra = {}) {
     case 'SEND_EMAIL':       return executeSendEmail(parameters, extra);
     case 'SEND_SMS':
     case 'SEND_MESSAGE':  return executeSendMessage(parameters, extra);
+    case 'OPEN_APP':      return executeOpenApp(parameters, extra);
     default:
       addMessage(`Unknown tool: "${intent}". Yeh feature abhi available nahi.`, 'error');
   }
@@ -1442,33 +1801,69 @@ function executePlayYoutube(params, extra = {}) {
   const url = params.youtube_url ||
     `https://www.youtube.com/results?search_query=${encodeURIComponent(params.query)}`;
 
-  const opened = window.open(url, '_blank', 'noopener,noreferrer');
-
   hideToolState();
 
   // Final natural-language reply from the agent loop (if present)
   if (extra.response) addMessage(extra.response, 'bot');
 
   const frag = document.createDocumentFragment();
-  const line = document.createElement('div');
-  line.className = 'tool-link-line';
+
+  // ── Electron path: shell.openExternal — always works, no popup blocker ──
+  if (window.electronNova?.isDesktop && typeof window.electronNova.openUrl === 'function') {
+    window.electronNova.openUrl(url).then(result => {
+      const line = document.createElement('div');
+      line.className = 'tool-link-line';
+      if (result.ok) {
+        line.innerHTML = `YouTube system browser mein khul gayi. ` +
+          `<a href="${escHtml(url)}" target="_blank" rel="noopener noreferrer">Link</a>`;
+        addToolCard('▶️', 'YouTube Opened', frag);
+        speak(extra.response || `YouTube par "${params.query}" search kiya.`);
+      } else {
+        line.innerHTML = `YouTube open nahi hua: ${escHtml(result.error || 'Unknown error')}. ` +
+          `<a href="${escHtml(url)}" target="_blank" rel="noopener noreferrer">Manually click karo</a>`;
+        addToolCard('▶️', 'YouTube — Click to Open', frag);
+        speak('YouTube open nahi hua. Card mein link par click karo.');
+      }
+      frag.appendChild(line);
+    });
+    // Add a placeholder card immediately so the user sees something
+    addToolCard('▶️', 'Opening YouTube…', '');
+    return;
+  }
+
+  // ── Browser path: window.open with popup-blocked fallback ──
+  const opened = window.open(url, '_blank', 'noopener,noreferrer');
 
   if (opened) {
-    line.innerHTML = `YouTube search page khul gayi. Agar nahi khula: <a href="${escHtml(url)}" target="_blank" rel="noopener noreferrer">yahan click karo</a>`;
+    const line = document.createElement('div');
+    line.className = 'tool-link-line';
+    line.innerHTML = `YouTube tab khul gayi. Agar band ho gayi: <a href="${escHtml(url)}" target="_blank" rel="noopener noreferrer">yahan click karo</a>`;
+    frag.appendChild(line);
+    addToolCard('▶️', 'YouTube Opened', frag);
+    speak(extra.response || `YouTube par "${params.query}" search kiya. Tab mein dekho.`);
   } else {
-    line.innerHTML = `Browser ne popup block kiya. <a href="${escHtml(url)}" target="_blank" rel="noopener noreferrer">Yahan click karo YouTube kholne ke liye</a>`;
+    const btn = document.createElement('a');
+    btn.href = url;
+    btn.target = '_blank';
+    btn.rel = 'noopener noreferrer';
+    btn.className = 'tool-open-btn';
+    btn.setAttribute('role', 'button');
+    btn.innerHTML = `▶️ YouTube kholne ke liye click karo`;
+    frag.appendChild(btn);
+    const note = document.createElement('div');
+    note.className = 'tool-link-line';
+    note.textContent = 'Browser ne popup block kiya — link par click karke kholo.';
+    frag.appendChild(note);
+    addToolCard('▶️', 'YouTube — Click to Open', frag);
+    speak('Browser ne popup block kiya. Card mein button par click karo YouTube kholne ke liye.');
   }
-  frag.appendChild(line);
-  addToolCard('▶️', 'YouTube Search', frag);
-  speak(extra.response || `YouTube par "${params.query}" search kiya. Tab mein dekho.`);
 }
 
 // ── OPEN_WEBSITE ─────────────────────────────────────────────
 function executeOpenWebsite(params, extra = {}) {
   showToolState('Opening website…');
 
-  const url    = params.url;
-  const opened = window.open(url, '_blank', 'noopener,noreferrer');
+  const url = params.url;
 
   hideToolState();
 
@@ -1476,17 +1871,55 @@ function executeOpenWebsite(params, extra = {}) {
   if (extra.response) addMessage(extra.response, 'bot');
 
   const frag = document.createDocumentFragment();
-  const line = document.createElement('div');
-  line.className = 'tool-link-line';
+
+  // ── Electron path: shell.openExternal — always works, no popup blocker ──
+  if (window.electronNova?.isDesktop && typeof window.electronNova.openUrl === 'function') {
+    window.electronNova.openUrl(url).then(result => {
+      const line = document.createElement('div');
+      line.className = 'tool-link-line';
+      if (result.ok) {
+        line.innerHTML = `System browser mein khul gayi: ` +
+          `<a href="${escHtml(url)}" target="_blank" rel="noopener noreferrer">${escHtml(url)}</a>`;
+        addToolCard('🌐', 'Website Opened', frag);
+        speak(extra.response || 'Website system browser mein khul gayi.');
+      } else {
+        line.innerHTML = `Website open nahi hui: ${escHtml(result.error || 'Unknown error')}. ` +
+          `<a href="${escHtml(url)}" target="_blank" rel="noopener noreferrer">Manually click karo</a>`;
+        addToolCard('🌐', 'Website — Click to Open', frag);
+        speak('Website open nahi hui. Card mein link par click karo.');
+      }
+      frag.appendChild(line);
+    });
+    addToolCard('🌐', 'Opening Website…', '');
+    return;
+  }
+
+  // ── Browser path: window.open with popup-blocked fallback ──
+  const opened = window.open(url, '_blank', 'noopener,noreferrer');
 
   if (opened) {
-    line.innerHTML = `Yeh website ek naye tab mein khul gayi: <a href="${escHtml(url)}" target="_blank" rel="noopener noreferrer">${escHtml(url)}</a>`;
+    const line = document.createElement('div');
+    line.className = 'tool-link-line';
+    line.innerHTML = `Nayi tab mein khul gayi: <a href="${escHtml(url)}" target="_blank" rel="noopener noreferrer">${escHtml(url)}</a>`;
+    frag.appendChild(line);
+    addToolCard('🌐', 'Website Opened', frag);
+    speak(extra.response || 'Website nayi tab mein khul gayi.');
   } else {
-    line.innerHTML = `Popup block ho gaya. <a href="${escHtml(url)}" target="_blank" rel="noopener noreferrer">Manually yahan click karo</a>`;
+    const btn = document.createElement('a');
+    btn.href = url;
+    btn.target = '_blank';
+    btn.rel = 'noopener noreferrer';
+    btn.className = 'tool-open-btn';
+    btn.setAttribute('role', 'button');
+    btn.innerHTML = `🌐 ${escHtml(url)} kholne ke liye click karo`;
+    frag.appendChild(btn);
+    const note = document.createElement('div');
+    note.className = 'tool-link-line';
+    note.textContent = 'Browser ne popup block kiya — upar button par click karke kholo.';
+    frag.appendChild(note);
+    addToolCard('🌐', 'Website — Click to Open', frag);
+    speak('Browser ne popup block kiya. Card mein button par click karo website kholne ke liye.');
   }
-  frag.appendChild(line);
-  addToolCard('🌐', opened ? 'Website Opened' : 'Website', frag);
-  speak(extra.response || (opened ? 'Website nayi tab mein khul gayi.' : 'Browser ne popup block kiya. Link par click karo.'));
 }
 
 // ── GET_WEATHER ──────────────────────────────────────────────
@@ -1900,6 +2333,66 @@ function executeSendMessage(params, extra = {}) {
   );
 }
 
+// ── OPEN_APP ──────────────────────────────────────────────────
+/**
+ * Open an allowlisted local application.
+ *
+ * In Electron: calls electronNova.openApp() via IPC → main process enforces
+ *   the allowlist and spawns the process. Confirmation is shown before launch.
+ *
+ * In browser: not supported — shows a clear message explaining why.
+ *
+ * The backend tool registry exposes OPEN_APP so the agent can call it, but
+ * the agent prompt makes clear it only works on the desktop app.
+ */
+async function executeOpenApp(params, extra = {}) {
+  const appId = (params.app_id || '').trim().toLowerCase();
+
+  if (extra.response) addMessage(extra.response, 'bot');
+
+  // ── Browser: not supported ───────────────────────────────────
+  if (!window.electronNova?.isDesktop) {
+    addToolCard('🖥️', 'Open App — Desktop Only',
+      `"${escHtml(appId)}" sirf Nova desktop app mein kholna possible hai. ` +
+      'Browser mein local apps launch karna supported nahi hai.');
+    speak('Yeh feature sirf Nova desktop app mein available hai.');
+    return;
+  }
+
+  if (!appId) {
+    addMessage('App name nahi diya. Konsa app kholna hai?', 'error');
+    return;
+  }
+
+  // ── Electron: show confirmation before launching ──────────────
+  // Reuse the existing showConfirmation modal with a custom meta entry.
+  const confirmed = await showConfirmation('OPEN_APP', params);
+  if (!confirmed) {
+    addMessage('App launch cancel kar diya. 👍', 'bot');
+    return;
+  }
+
+  // Show a loading card while waiting for the launch result
+  const loadCard = addToolCard('🖥️', `Launching ${escHtml(appId)}…`, 'Please wait…');
+
+  const result = await window.electronNova.openApp(appId);
+
+  // Update the card with the actual result
+  const icon   = result.ok ? '✅' : '⚠️';
+  const header = result.ok
+    ? `${result.icon || '🖥️'} ${escHtml(result.label || appId)} — Launched`
+    : `${escHtml(result.label || appId)} — Failed`;
+  const body   = result.ok
+    ? `${escHtml(result.label || appId)} shuru ho gayi.`
+    : `${escHtml(result.error || 'Unknown error')}`;
+
+  _updateAndroidCard(loadCard, icon, header, body);
+  speak(result.ok
+    ? `${result.label || appId} open ho gayi.`
+    : `${result.label || appId} open nahi hui. ${result.error || ''}`
+  );
+}
+
 // ── XSS-safe HTML escaping ────────────────────────────────────
 function escHtml(str) {
   return String(str)
@@ -1961,6 +2454,7 @@ function toggleVoiceInput() {
 
 function startListening() {
   recognition = new SpeechRecognition();
+  window._novaRec = recognition;   // expose for echo guard in wake_mode.js
   recognition.lang            = 'hi-IN';
   recognition.interimResults  = true;
   recognition.maxAlternatives = 1;

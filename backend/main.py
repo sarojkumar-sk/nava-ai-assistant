@@ -51,7 +51,7 @@ from android_tools import (
     get_android_tool,
     groq_android_tools_schema,
 )
-from device_session import any_device_online
+from device_session import any_device_online, first_online_device, push_command, get_result
 from tool_registry import (
     CHAT_TOOL_NAMES,
     all_tool_schemas,
@@ -67,6 +67,7 @@ from user_memory import (
     recall_memories,
     save_memory as save_one_memory,
 )
+from router import classify_intent, get_route_directive
 
 # Combined set of all valid tool names (registry browser tools + Android tools)
 ALL_TOOL_NAMES = CHAT_TOOL_NAMES | ANDROID_TOOL_NAMES
@@ -134,6 +135,10 @@ ALLOWED_ORIGINS = [
     "http://127.0.0.1:3000",
     "https://nava-ai-assistant.onrender.com",
     "https://nava-ai-assistant-frontend.onrender.com",
+    # Electron desktop app — when command_center.html is loaded via file://,
+    # the browser sends 'Origin: null' for cross-origin requests.
+    # Including "null" here allows the Electron renderer to reach the backend.
+    "null",
 ]
 
 app.add_middleware(
@@ -314,10 +319,12 @@ def _build_system_prompt(
     user_id:   Optional[str] = None,
     language:  Optional[str] = None,
     response_style: Optional[str] = None,
+    route:     Optional[str] = None,
 ) -> str:
     """Base system prompt + optional user-name injection + Android fragment
     (appended only when a companion device is online) + user memories
-    (fetched from Supabase when user_id is provided) + language/style prefs."""
+    (fetched from Supabase when user_id is provided) + language/style prefs
+    + intent-based routing directive (appended when route is not 'general')."""
     system_prompt = SYSTEM_PROMPT
 
     # ── Language preference ───────────────────────────────────────────────
@@ -361,6 +368,16 @@ def _build_system_prompt(
 
     if any_device_online():
         system_prompt = system_prompt + android_system_prompt_fragment()
+
+    # ── Routing directive ─────────────────────────────────────────────────
+    # Appended after all other sections so it has the final word on behaviour.
+    # get_route_directive() returns "" for 'general', so there's zero overhead
+    # for ordinary chat messages.
+    if route:
+        directive = get_route_directive(route)
+        if directive:
+            system_prompt += f"\n\n{directive}"
+
     return system_prompt
 
 
@@ -920,13 +937,26 @@ def run_agent_loop(
       - Auth/session is handled by the caller (/chat) — not touched here.
 
     Returns one of:
-      {"type": "message",          "response": "...", "agent_steps": [...]}
+      {"type": "message",          "response": "...", "agent_steps": [...], "route": "..."}
       {"type": "tool_call",        "intent":..., "parameters":..., "requires_confirmation":...,
-       "response": "...", "tool_result"?: {...}, "agent_steps": [...]}
+       "response": "...", "tool_result"?: {...}, "agent_steps": [...], "route": "..."}
       {"type": "android_tool_call","intent":..., "parameters":..., "requires_confirmation":...,
-       "agent_steps": [...]}
+       "agent_steps": [...], "route": "..."}
     """
-    system_prompt = _build_system_prompt(user_name, user_id=user_id, language=language, response_style=response_style) + (
+    # ── Intent classification (zero-cost keyword matching) ──────────────────
+    # Determines which routing directive to append to the system prompt.
+    # Does NOT make a Groq call — purely local pattern matching.
+    route_result = classify_intent(user_message)
+    route = route_result.category   # 'general' | 'research' | 'coding' | 'tasks' | 'memory'
+    logger.info("Intent route: %s (confident=%s)", route, route_result.confident)
+
+    system_prompt = _build_system_prompt(
+        user_name,
+        user_id=user_id,
+        language=language,
+        response_style=response_style,
+        route=route,
+    ) + (
         "\n\nAGENT LOOP: You may call tools. "
         "After a tool result is returned to you, write a concise, friendly final "
         "natural-language reply to the user in Hinglish. "
@@ -1018,13 +1048,16 @@ def run_agent_loop(
                 "type": "message",
                 "response": _LOOP_ERROR_REPLIES.get(err, _LOOP_ERROR_REPLIES["error"]),
                 "agent_steps": agent_steps,
+                "route": route,
             }
 
         # ── Plain text → final reply (normal chat) ─────────────────────────
         if not assistant_msg.tool_calls:
             final_text = (assistant_msg.content or "").strip() or "Haan?"
             agent_steps.append({"step": iteration, "action": "final_reply"})
-            return _finalize_agent_response(final_text, pending_action, weather_result, agent_steps, last_tool_result)
+            result = _finalize_agent_response(final_text, pending_action, weather_result, agent_steps, last_tool_result)
+            result["route"] = route
+            return result
 
         # ── Tool call(s): validate → execute → feed back ────────────────────
         # Append the assistant message (with tool_calls) so the follow-up tool
@@ -1134,18 +1167,21 @@ def run_agent_loop(
 
         # Android short-circuit → return to frontend (existing behaviour).
         if short_circuit is not None:
+            short_circuit["route"] = route
             return short_circuit
 
     # ── Max iterations reached without a final text reply ──────────────────
     logger.warning("Agent loop hit max iterations (%d)", max_iterations)
     agent_steps.append({"action": "max_iterations"})
-    return _finalize_agent_response(
+    result = _finalize_agent_response(
         "Yeh task complete karne mein zyada steps lag gaye. Thoda simplify karke dobara try karo.",
         pending_action,
         weather_result,
         agent_steps,
         last_tool_result,
     )
+    result["route"] = route
+    return result
 
 
 # ---------------------------------------------------------------------------
@@ -1169,6 +1205,130 @@ def home():
 @app.get("/tools")
 def list_tools():
     return {"tools": all_tool_schemas()}
+
+
+# ---------------------------------------------------------------------------
+# /android/dispatch  — Authenticated Android command dispatcher
+#
+# The web frontend CANNOT hold NOVA_ADMIN_KEY (it would be exposed in the
+# browser).  This endpoint is an auth-gated proxy that lets a logged-in user
+# push a command to their connected Android device using their existing JWT.
+#
+# Flow:
+#   1. Frontend sends POST /android/dispatch with {intent, parameters} + Bearer JWT.
+#   2. Backend verifies JWT (same as /chat).
+#   3. Backend calls push_command() directly — no HTTP round-trip, no admin key
+#      exposed to the browser.
+#   4. Returns {ok, command_id} so the frontend can poll GET /device/result/{cmd_id}.
+#
+# Auth: requires a valid user JWT.  Anonymous users cannot dispatch commands.
+# Rate limit: falls under the global bucket (120 RPM).
+# ---------------------------------------------------------------------------
+class AndroidDispatchRequest(BaseModel):
+    intent:     str
+    parameters: dict
+    device_id:  str = ""   # optional: target a specific device; "" = first online
+
+
+@app.post("/android/dispatch")
+def android_dispatch(
+    body: AndroidDispatchRequest,
+    user: dict = Depends(verify_token),
+):
+    """
+    Dispatch an Android tool command to the connected companion device.
+
+    Requires a valid user JWT — no admin key needed from the browser.
+    The backend holds NOVA_ADMIN_KEY server-side; this endpoint is the
+    authenticated bridge that makes it safe.
+
+    Returns:
+      {ok: true,  command_id: "..."}  — command queued
+      {ok: false, message: "..."}     — no device / unknown tool / bad params
+    """
+    from android_tools import ANDROID_TOOL_NAMES, get_android_tool
+    import uuid as _uuid
+
+    # ── 1. Validate intent ─────────────────────────────────────
+    if body.intent not in ANDROID_TOOL_NAMES:
+        return JSONResponse(
+            status_code=400,
+            content={
+                "ok": False,
+                "message": f"Unknown Android tool: '{body.intent}'.",
+            },
+        )
+
+    tool = get_android_tool(body.intent)
+    if tool is None:
+        return JSONResponse(
+            status_code=400,
+            content={"ok": False, "message": "Tool lookup failed."},
+        )
+
+    # ── 2. Validate parameters ─────────────────────────────────
+    ok, err_msg, validated = tool.validate_parameters(body.parameters)
+    if not ok or validated is None:
+        return JSONResponse(
+            status_code=422,
+            content={"ok": False, "message": f"Invalid parameters: {err_msg}"},
+        )
+
+    # ── 3. Resolve target device ───────────────────────────────
+    if body.device_id:
+        from device_session import get_session as _get_dev_session
+        session = _get_dev_session(body.device_id)
+        if session is None:
+            return JSONResponse(
+                status_code=404,
+                content={"ok": False, "message": "Device not registered."},
+            )
+        if not session.is_online():
+            return JSONResponse(
+                status_code=503,
+                content={
+                    "ok": False,
+                    "message": f"Device '{session.device_name}' is offline.",
+                },
+            )
+    else:
+        session = first_online_device()
+        if session is None:
+            return JSONResponse(
+                status_code=503,
+                content={
+                    "ok": False,
+                    "message": "No Android device connected. Open Nova Companion app on your phone.",
+                },
+            )
+
+    # ── 4. Build and queue the command ─────────────────────────
+    import time as _time
+    command_id = str(_uuid.uuid4())
+    command = {
+        "command_id": command_id,
+        "intent":     body.intent,
+        "parameters": validated.model_dump(),
+        "issued_at":  _time.time(),
+        "timeout_s":  tool.timeout_s,
+    }
+
+    push_command(session.device_id, command)
+    logger.info(
+        "Android dispatch (user=%s): intent=%s device=%r cmd=%s",
+        str(user.get("sub", ""))[:8],
+        body.intent,
+        session.device_name,
+        command_id,
+    )
+
+    return {
+        "ok":         True,
+        "command_id": command_id,
+        "device_name": session.device_name,
+        "timeout_s":  tool.timeout_s,
+        "message":    f"'{body.intent}' queued for '{session.device_name}'.",
+    }
 
 
 # ---------------------------------------------------------------------------

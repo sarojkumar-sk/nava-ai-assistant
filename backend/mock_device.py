@@ -131,11 +131,35 @@ def handle_get_contacts(params: dict) -> dict:
     }
 
 
+def handle_play_youtube(params: dict) -> dict:
+    query = params.get("query", "")
+    url   = f"https://www.youtube.com/results?search_query={query}"
+    logger.info("  → [MOCK] PLAY_YOUTUBE query=%r", query)
+    return {
+        "status": "success",
+        "detail": f"YouTube opened for '{query}'. (Mock: no actual browser.)",
+        "data":   {"query": query, "url": url, "via": "mock"},
+    }
+
+
+def handle_open_app(params: dict) -> dict:
+    package = params.get("package_name", "")
+    logger.info("  → [MOCK] OPEN_APP package=%r", package)
+    return {
+        "status": "success",
+        "detail": f"App '{package}' opened. (Mock: no actual device.)",
+        "data":   {"package": package},
+    }
+
+
 HANDLERS = {
     "CALL_CONTACT": handle_call_contact,
     "SEND_SMS":     handle_send_sms,
+    "SEND_MESSAGE": handle_send_sms,     # alias — same behaviour as SEND_SMS
     "SET_ALARM":    handle_set_alarm,
     "GET_CONTACTS": handle_get_contacts,
+    "PLAY_YOUTUBE": handle_play_youtube,
+    "OPEN_APP":     handle_open_app,
 }
 
 

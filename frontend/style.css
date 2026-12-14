@@ -900,6 +900,30 @@ body {
 }
 .tool-link-line a:hover { text-decoration: underline; }
 
+/* Prominent one-click open button — shown when popup is blocked */
+.tool-open-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 4px;
+  padding: 10px 16px;
+  background: var(--accent-subtle);
+  border: 1px solid rgba(124, 110, 248, 0.35);
+  border-radius: var(--r-md);
+  color: var(--accent-2);
+  font-size: 0.84rem;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+  word-break: break-all;
+}
+.tool-open-btn:hover {
+  background: rgba(124, 110, 248, 0.2);
+  border-color: rgba(124, 110, 248, 0.55);
+  text-decoration: none;
+}
+
 /* ── Communication tool cards (WhatsApp / Call / Email) ───── */
 .comm-card-body {
   display: flex;

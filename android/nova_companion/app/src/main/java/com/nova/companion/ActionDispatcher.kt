@@ -37,7 +37,8 @@ class CommandReceiver(private val context: Context) {
         return try {
             when (intent) {
                 "CALL_CONTACT"  -> dispatcher.callContact(params)
-                "SEND_SMS"      -> dispatcher.sendSms(params)
+                "SEND_SMS",
+                "SEND_MESSAGE"  -> dispatcher.sendSms(params)   // SEND_MESSAGE is an alias
                 "SET_ALARM"     -> dispatcher.setAlarm(params)
                 "GET_CONTACTS"  -> dispatcher.getContacts(params)
                 "PLAY_YOUTUBE"  -> dispatcher.playYoutube(params)

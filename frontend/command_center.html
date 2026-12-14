@@ -1,0 +1,1866 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="description" content="Nova AI — JARVIS-style Command Center">
+  <title>Nova · Command Center</title>
+
+  <!-- Lottie player (same pin as index.html) -->
+  <script src="https://unpkg.com/@lottiefiles/lottie-player@2.0.8/dist/lottie-player.js"></script>
+
+  <!-- Load order: config → auth → prefs → original styles → CC styles -->
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="command_center.css">
+</head>
+<body>
+
+  <!-- ══════════════════════════════════════════════════════════
+       MOBILE TOP BAR
+  ══════════════════════════════════════════════════════════════ -->
+  <header class="cc-topbar" role="banner">
+    <button class="cc-hamburger" id="ccHamburger" aria-label="Toggle navigation" aria-expanded="false">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+        <line x1="3" y1="6"  x2="21" y2="6"/>
+        <line x1="3" y1="12" x2="21" y2="12"/>
+        <line x1="3" y1="18" x2="21" y2="18"/>
+      </svg>
+    </button>
+    <span class="cc-topbar-logo">NOVA</span>
+    <!-- Mirror of the main status dot so mobile shows current state -->
+    <div class="cc-topbar-status" id="ccTopbarDot" aria-hidden="true"></div>
+  </header>
+
+  <!-- ══════════════════════════════════════════════════════════
+       APP SHELL
+  ══════════════════════════════════════════════════════════════ -->
+  <div class="cc-shell">
+
+    <!-- ══════════════════════════════════════════════════════
+         LEFT — NAVIGATION PANEL
+    ═══════════════════════════════════════════════════════════ -->
+    <aside class="cc-nav" id="ccNav" role="complementary" aria-label="Command Center navigation">
+
+      <!-- Logo -->
+      <div class="cc-logo">
+        <div class="cc-logo-mark" aria-hidden="true">
+          <lottie-player src="AI Robot.json" background="transparent" speed="1" loop autoplay></lottie-player>
+        </div>
+        <div class="cc-logo-text">
+          <span class="cc-logo-name">Nova</span>
+          <span class="cc-logo-sub">Command Center</span>
+        </div>
+      </div>
+
+      <!-- ── Main nav ─────────────────────────────────────── -->
+      <span class="cc-nav-section-label">Navigation</span>
+
+      <!-- Command Center (current page) -->
+      <button class="cc-nav-item active" aria-current="page" id="ccNavHome">
+        <svg class="cc-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <rect x="3" y="3" width="7" height="7" rx="1"/>
+          <rect x="14" y="3" width="7" height="7" rx="1"/>
+          <rect x="3" y="14" width="7" height="7" rx="1"/>
+          <rect x="14" y="14" width="7" height="7" rx="1"/>
+        </svg>
+        Command Center
+      </button>
+
+      <!-- Memory panel -->
+      <button class="cc-nav-item" id="ccNavMemory" aria-label="Open Memory panel">
+        <svg class="cc-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path d="M12 2a7 7 0 0 1 7 7c0 4-3.5 7-7 9-3.5-2-7-5-7-9a7 7 0 0 1 7-7z"/>
+          <circle cx="12" cy="9" r="2"/>
+        </svg>
+        Memory
+      </button>
+
+      <!-- Tools panel -->
+      <button class="cc-nav-item" id="ccNavTools" aria-label="Open Tools panel">
+        <svg class="cc-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>
+        </svg>
+        Tools
+      </button>
+
+      <!-- New Chat -->
+      <button class="cc-new-chat-btn" id="ccNewChatBtn" onclick="newChat()" aria-label="Start new conversation">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+          <line x1="12" y1="5" x2="12" y2="19"/>
+          <line x1="5"  y1="12" x2="19" y2="12"/>
+        </svg>
+        New Chat
+      </button>
+
+      <!-- ── Conversations section ──────────────────────── -->
+      <span class="cc-nav-section-label" style="margin-top:8px;">Conversations</span>
+
+      <!-- Conversation history list — same function as index.html sidebar -->
+      <nav
+        class="cc-conv-list conv-list"
+        id="convList"
+        role="navigation"
+        aria-label="Recent conversations"
+      >
+        <!-- Populated by renderConversationList() from script.js -->
+      </nav>
+
+      <!-- ── Bottom section ────────────────────────────── -->
+      <!-- Connection status -->
+      <div class="cc-nav-status" id="statusBar" role="status" aria-live="polite" aria-atomic="true">
+        <span class="cc-status-dot status-dot" aria-hidden="true"></span>
+        <span class="cc-status-label status-label" id="statusLabel">Connecting…</span>
+      </div>
+
+      <!-- Classic UI link -->
+      <a href="index.html" class="cc-classic-link" aria-label="Switch to classic UI">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path d="M15 18l-6-6 6-6"/>
+        </svg>
+        Classic View
+      </a>
+
+      <!-- Profile trigger -->
+      <div
+        class="cc-nav-profile"
+        id="ccProfileTrigger"
+        role="button"
+        aria-haspopup="true"
+        aria-expanded="false"
+        aria-controls="ccProfileMenu"
+        aria-label="Profile menu"
+        tabindex="0"
+      >
+        <div class="cc-nav-avatar" id="profileAvatar">?</div>
+        <div class="cc-nav-profile-info">
+          <span class="cc-nav-profile-name" id="profileName">Loading…</span>
+          <span class="cc-nav-profile-role">User</span>
+        </div>
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+          <polyline points="6 9 12 15 18 9"/>
+        </svg>
+
+        <!-- Profile popup menu -->
+        <div class="cc-profile-menu" id="ccProfileMenu" role="menu" aria-label="Profile options" hidden>
+
+          <!-- Theme toggle -->
+          <button class="cc-profile-menu-item" role="menuitem" id="ccMenuTheme">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true" id="themeIcon">
+              <circle cx="12" cy="12" r="5"/>
+              <line x1="12" y1="1" x2="12" y2="3"/>
+              <line x1="12" y1="21" x2="12" y2="23"/>
+              <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/>
+              <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/>
+              <line x1="1" y1="12" x2="3" y2="12"/>
+              <line x1="21" y1="12" x2="23" y2="12"/>
+              <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/>
+              <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
+            </svg>
+            <span id="themeLabel">Light mode</span>
+            <!-- themePill: same ID as index.html so applyTheme() can update it -->
+            <span class="theme-toggle-pill" id="themePill" aria-hidden="true">
+              <span class="theme-toggle-thumb" id="themeThumb"></span>
+            </span>
+          </button>
+
+          <!-- Settings (opens settings modal from script.js) -->
+          <button class="cc-profile-menu-item" role="menuitem" id="ccMenuSettings">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+              <circle cx="12" cy="12" r="3"/>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+            </svg>
+            Settings
+          </button>
+
+          <div class="cc-profile-menu-divider" role="separator"></div>
+
+          <!-- Sign out -->
+          <button class="cc-profile-menu-item cc-profile-menu-item--danger" role="menuitem" id="ccMenuLogout">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+              <polyline points="16 17 21 12 16 7"/>
+              <line x1="21" y1="12" x2="9" y2="12"/>
+            </svg>
+            Sign out
+          </button>
+
+        </div>
+      </div>
+
+    </aside><!-- /.cc-nav -->
+
+    <!-- ══════════════════════════════════════════════════════
+         CENTER — CHAT AREA
+    ═══════════════════════════════════════════════════════════ -->
+    <main class="cc-center" role="main">
+
+      <!-- ── Central voice visualizer (desktop only, hidden on mobile) ─── -->
+      <div class="cc-visualizer-wrap" role="status" aria-live="polite" aria-label="Voice state">
+
+        <!-- The orb -->
+        <div class="cc-vis-orb" aria-hidden="true">
+          <!-- Outer ring (idle pulse / listening glow / thinking pulse) -->
+          <div class="cc-vis-ring"></div>
+
+          <!-- Orbit ring (thinking only) -->
+          <div class="cc-vis-orbit"></div>
+
+          <!-- Ripple waves (speaking only) -->
+          <div class="cc-vis-wave1"></div>
+          <div class="cc-vis-wave2"></div>
+          <div class="cc-vis-wave3"></div>
+
+          <!-- Bar visualizer (listening only) — 7 bars -->
+          <div class="cc-vis-bars">
+            <div class="cc-vis-bar"></div>
+            <div class="cc-vis-bar"></div>
+            <div class="cc-vis-bar"></div>
+            <div class="cc-vis-bar"></div>
+            <div class="cc-vis-bar"></div>
+            <div class="cc-vis-bar"></div>
+            <div class="cc-vis-bar"></div>
+          </div>
+
+          <!-- Inner circle with state icon -->
+          <div class="cc-vis-inner" id="ccVisIcon" aria-hidden="true">🎙</div>
+        </div>
+
+        <!-- State label below the orb -->
+        <div class="cc-vis-label" id="ccVisLabel">Ready</div>
+
+      </div>
+
+      <!-- Center header bar -->
+      <div class="cc-center-header">
+        <span class="cc-center-title">Nova Chat</span>
+
+        <!-- Active route label — shown briefly after each response -->
+        <span
+          class="cc-route-badge"
+          id="ccRouteBadge"
+          aria-live="polite"
+          aria-atomic="true"
+          hidden
+        ></span>
+
+        <!-- Compact voice status text — visible on all screen sizes -->
+        <span class="cc-voice-status-text" id="ccVoiceStatusText" aria-live="polite">Ready</span>
+
+        <!-- Mobile: connection status dot -->
+        <div class="mobile-status-dot" id="mobileStatusDot" aria-hidden="true"></div>
+      </div>
+
+      <!-- ── Ready mode banner (visible when mode is active) ──────── -->
+      <div class="cc-ready-banner" id="ccReadyBanner" role="status" aria-live="polite">
+        <span class="cc-ready-banner-dot" aria-hidden="true"></span>
+        <span class="cc-ready-banner-text" id="ccReadyBannerText">
+          <strong>Ready Mode active</strong> — say <strong>"Hey Nova"</strong> to activate, or type normally.
+        </span>
+        <button class="cc-ready-banner-close" id="ccReadyBannerClose" aria-label="Disable Ready Mode">
+          Disable
+        </button>
+      </div>
+
+      <!-- Offline warning banner — shown when backend is unreachable -->
+      <div class="cc-offline-banner" id="ccOfflineBanner" hidden role="alert">
+        <span aria-hidden="true">⚠️</span>
+        <span>Backend unreachable — check that the server is running and <code>config.js</code> API URL is correct.</span>
+      </div>
+
+      <!-- ── CHAT MESSAGES — identical structure to index.html ── -->
+      <!-- script.js references #chatBox, #emptyState by ID; they must exist here -->
+      <section
+        class="chat-area"
+        id="chatBox"
+        role="log"
+        aria-label="Chat messages"
+        aria-live="polite"
+        aria-relevant="additions"
+      >
+        <!-- Empty state -->
+        <div class="empty-state" id="emptyState" aria-label="Welcome screen">
+          <div class="empty-robot" aria-hidden="true">
+            <lottie-player src="AI Robot.json" background="transparent" speed="1" loop autoplay></lottie-player>
+          </div>
+          <h1 class="empty-title" id="emptyTitle">Hey, I'm Nova 👋</h1>
+          <p class="empty-subtitle">JARVIS-style Command Center · Voice · Tools</p>
+
+          <div class="suggestions-grid" role="list" aria-label="Suggested prompts">
+            <button class="suggestion-chip" role="listitem" onclick="useSuggestion(this)">
+              <span class="chip-icon">☀️</span>
+              <span class="chip-text">Delhi ka weather kya hai?</span>
+            </button>
+            <button class="suggestion-chip" role="listitem" onclick="useSuggestion(this)">
+              <span class="chip-icon">▶️</span>
+              <span class="chip-text">Play Arijit Singh songs on YouTube</span>
+            </button>
+            <button class="suggestion-chip" role="listitem" onclick="useSuggestion(this)">
+              <span class="chip-icon">🌐</span>
+              <span class="chip-text">Open GitHub for me</span>
+            </button>
+            <button class="suggestion-chip" role="listitem" onclick="useSuggestion(this)">
+              <span class="chip-icon">💬</span>
+              <span class="chip-text">Tum kaun ho? Apne baare mein batao.</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ── INPUT DOCK — identical IDs to index.html ──────── -->
+      <div class="input-dock">
+
+        <!-- File preview strip (same IDs — wired to same JS handlers) -->
+        <div class="image-preview-bar" id="filePreviewBar" aria-live="polite" aria-label="Selected file preview" hidden>
+          <div class="image-preview-wrap">
+            <img class="image-preview-thumb" id="filePreviewThumb" src="" alt="Selected image preview" hidden>
+            <div class="file-preview-doc-icon" id="filePreviewDocIcon" aria-hidden="true" hidden>
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                <polyline points="14 2 14 8 20 8"/>
+                <line x1="16" y1="13" x2="8" y2="13"/>
+                <line x1="16" y1="17" x2="8" y2="17"/>
+                <polyline points="10 9 9 9 8 9"/>
+              </svg>
+            </div>
+            <button class="image-preview-remove" id="filePreviewRemove" onclick="removeSelectedFile()" aria-label="Remove selected file" title="Remove file">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true">
+                <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+              </svg>
+            </button>
+          </div>
+          <span class="image-preview-label" id="filePreviewLabel">File ready to send</span>
+        </div>
+
+        <div class="input-bar" id="inputBar">
+
+          <!-- Attach button -->
+          <button class="input-action-btn" id="attachBtn" onclick="triggerFilePicker()" aria-label="Attach file" title="Attach file (JPG/PNG/WEBP image, PDF or TXT)">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+              <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/>
+            </svg>
+          </button>
+
+          <!-- Hidden file input -->
+          <input type="file" id="fileInput" accept="image/jpeg,image/png,image/webp,application/pdf,text/plain" style="display:none" onchange="handleFileSelected(event)" aria-hidden="true">
+
+          <!-- Text input -->
+          <label for="userInput" class="sr-only">Type your message</label>
+          <textarea
+            id="userInput"
+            rows="1"
+            placeholder="Message Nova…"
+            autocomplete="off"
+            autocorrect="off"
+            autocapitalize="sentences"
+            spellcheck="false"
+            aria-label="Message input"
+            oninput="autoResizeTextarea(this)"
+            onkeydown="handleInputKeydown(event)"
+          ></textarea>
+
+          <!-- Voice button (same ID as index.html — wired to same JS) -->
+          <button id="voiceBtn" class="input-action-btn voice-action-btn" onclick="toggleVoiceInput()" aria-label="Start voice input" aria-pressed="false">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+              <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
+              <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+              <line x1="12" y1="19" x2="12" y2="23"/>
+              <line x1="8"  y1="23" x2="16" y2="23"/>
+            </svg>
+          </button>
+
+          <!-- Send button -->
+          <button id="sendBtn" class="send-btn" onclick="sendMessage()" aria-label="Send message">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+              <line x1="22" y1="2" x2="11" y2="13"/>
+              <polygon points="22 2 15 22 11 13 2 9 22 2"/>
+            </svg>
+          </button>
+        </div>
+
+        <p class="input-hint">Nova can make mistakes. Voice works best in Chrome/Edge. Images: JPG/PNG/WEBP max 4 MB · Docs: PDF/TXT max 2 MB.</p>
+      </div>
+
+    </main><!-- /.cc-center -->
+
+    <!-- ══════════════════════════════════════════════════════
+         RIGHT — STATUS RAIL
+    ═══════════════════════════════════════════════════════════ -->
+    <aside class="cc-status-rail" role="complementary" aria-label="System status">
+
+      <!-- ── AI Status card ─────────────────────────────── -->
+      <div class="cc-card" aria-labelledby="ccAiStatusTitle">
+        <div class="cc-card-title" id="ccAiStatusTitle">AI Status</div>
+
+        <div class="cc-ai-status-row">
+          <div class="cc-ai-avatar" aria-hidden="true">
+            <lottie-player src="AI Robot.json" background="transparent" speed="1" loop autoplay></lottie-player>
+          </div>
+          <div class="cc-ai-info">
+            <span class="cc-ai-name">Nova</span>
+            <span class="cc-ai-state">
+              <span class="cc-ai-state-dot" aria-hidden="true"></span>
+              <span id="ccAiStateLabel">Online</span>
+            </span>
+          </div>
+        </div>
+
+        <!-- Primary model — badge updated live from GET / -->
+        <div class="cc-model-row">
+          <span class="cc-model-label">Primary</span>
+          <span class="cc-model-badge loading" id="ccModelPrimary">loading…</span>
+        </div>
+        <!-- Fallback model -->
+        <div class="cc-model-row">
+          <span class="cc-model-label">Fallback</span>
+          <span class="cc-model-badge loading" id="ccModelFallback">loading…</span>
+        </div>
+        <!-- Version -->
+        <div class="cc-model-row">
+          <span class="cc-model-label">Version</span>
+          <span class="cc-model-badge loading" id="ccApiVersion">loading…</span>
+        </div>
+      </div>
+
+      <!-- ── Quick commands ─────────────────────────────── -->
+      <div class="cc-card" aria-labelledby="ccQuickTitle">
+        <div class="cc-card-title" id="ccQuickTitle">Quick Commands</div>
+
+        <button class="cc-quick-btn" onclick="useSuggestion(this)" aria-label="Check weather">
+          <span class="cc-quick-icon">☀️</span>
+          <span class="chip-text">What's the weather in Delhi?</span>
+        </button>
+        <button class="cc-quick-btn" onclick="useSuggestion(this)" aria-label="Play music">
+          <span class="cc-quick-icon">🎵</span>
+          <span class="chip-text">Play lo-fi music on YouTube</span>
+        </button>
+        <button class="cc-quick-btn" onclick="useSuggestion(this)" aria-label="Open website">
+          <span class="cc-quick-icon">🌐</span>
+          <span class="chip-text">Open github.com</span>
+        </button>
+        <button class="cc-quick-btn" onclick="useSuggestion(this)" aria-label="Recall memory">
+          <span class="cc-quick-icon">🧠</span>
+          <span class="chip-text">What do you remember about me?</span>
+        </button>
+        <button class="cc-quick-btn" onclick="useSuggestion(this)" aria-label="Save memory">
+          <span class="cc-quick-icon">💾</span>
+          <span class="chip-text">Remember that my name is Saroj</span>
+        </button>
+        <button class="cc-quick-btn" onclick="useSuggestion(this)" aria-label="WhatsApp message">
+          <span class="cc-quick-icon">💬</span>
+          <span class="chip-text">Send WhatsApp to 919876543210</span>
+        </button>
+      </div>
+
+      <!-- ── Ready Mode ─────────────────────────────────────── -->
+      <div class="cc-card" aria-labelledby="ccReadyModeTitle">
+        <div class="cc-card-title" id="ccReadyModeTitle">Ready Mode</div>
+
+        <button
+          class="cc-ready-btn"
+          id="ccReadyBtn"
+          aria-pressed="false"
+          aria-label="Enable Ready Mode — listen for Hey Nova"
+        >
+          <span class="cc-ready-btn-dot" aria-hidden="true"></span>
+          <span class="cc-ready-btn-label">
+            Hey Nova
+            <span class="cc-ready-btn-sub" id="ccReadyBtnSub">Click to enable</span>
+          </span>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+            <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
+            <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+            <line x1="12" y1="19" x2="12" y2="23"/>
+            <line x1="8"  y1="23" x2="16" y2="23"/>
+          </svg>
+        </button>
+
+        <!-- Activation phrases hint -->
+        <div style="font-size:0.68rem;color:var(--cc-text-dim);line-height:1.5;margin-top:4px;">
+          Say: <span style="color:var(--cc-cyan)">"Hey Nova"</span>,
+          <span style="color:var(--cc-cyan)">"Nova ready"</span>,
+          or <span style="color:var(--cc-cyan)">"Ready"</span>
+          <br>Chrome / Edge only · Needs mic permission
+        </div>
+      </div>
+
+      <!-- ── Services ───────────────────────────────────── -->
+      <div class="cc-card" aria-labelledby="ccServicesTitle">
+        <div class="cc-card-title" id="ccServicesTitle">Services</div>
+
+        <div class="cc-service-row">
+          <span class="cc-service-name">Backend API</span>
+          <span class="cc-service-pill standby" id="ccServiceBackend">Checking…</span>
+        </div>
+        <div class="cc-service-row">
+          <span class="cc-service-name">Groq LLM</span>
+          <span class="cc-service-pill standby" id="ccServiceGroq">Standby</span>
+        </div>
+        <div class="cc-service-row">
+          <span class="cc-service-name">Supabase Auth</span>
+          <span class="cc-service-pill standby" id="ccServiceAuth">Standby</span>
+        </div>
+        <div class="cc-service-row cc-service-row--session">
+          <span class="cc-service-name">Session</span>
+          <span class="cc-service-pill standby" id="ccServiceSession">Checking…</span>
+        </div>
+        <div class="cc-service-row">
+          <span class="cc-service-name">Android Device</span>
+          <span class="cc-service-pill standby" id="ccServiceAndroid">Checking…</span>
+        </div>
+        <!-- Device detail row: shown when a device is registered -->
+        <div class="cc-service-row" id="ccAndroidDetailRow" hidden>
+          <span class="cc-service-name" style="font-size:0.68rem;color:var(--cc-text-dim)">Last seen</span>
+          <span style="font-size:0.68rem;color:var(--cc-text-dim)" id="ccAndroidLastSeen">—</span>
+        </div>
+        <!-- Android tools available row: shown when device is online -->
+        <div class="cc-service-row" id="ccAndroidToolsRow" hidden>
+          <span class="cc-service-name" style="font-size:0.68rem;color:var(--cc-text-dim)">Tools</span>
+          <span style="font-size:0.68rem;color:var(--cc-text-dim)" id="ccAndroidToolsList">—</span>
+        </div>
+      </div>
+
+      <!-- ── Active tools — IDs added for live update ──────── -->
+      <div class="cc-card" aria-labelledby="ccToolsTitle">
+        <div class="cc-card-title" id="ccToolsTitle">Available Tools <span id="ccToolsCount" style="font-weight:400;color:var(--cc-text-dim);font-size:0.6rem;letter-spacing:0;text-transform:none;margin-left:4px;"></span></div>
+        <div class="cc-tools-grid" id="ccToolsChipGrid">
+          <!-- Updated live from GET /tools; static fallback below -->
+          <span class="cc-tool-chip">☀ Weather</span>
+          <span class="cc-tool-chip">▶ YouTube</span>
+          <span class="cc-tool-chip">🌐 Browser</span>
+          <span class="cc-tool-chip">💬 WhatsApp</span>
+          <span class="cc-tool-chip">📞 Call</span>
+          <span class="cc-tool-chip">📧 Email</span>
+          <span class="cc-tool-chip">🧠 Memory</span>
+          <span class="cc-tool-chip">🖼 Vision</span>
+          <span class="cc-tool-chip">📄 Docs</span>
+        </div>
+      </div>
+
+    </aside><!-- /.cc-status-rail -->
+
+  </div><!-- /.cc-shell -->
+
+  <!-- ── Nav overlay (mobile tap-to-close) ──────────────────── -->
+  <div class="cc-nav-overlay" id="ccNavOverlay" onclick="ccClosNav()" aria-hidden="true"></div>
+
+  <!-- ══════════════════════════════════════════════════════════
+       MEMORY PANEL — right-side drawer dialog
+       Uses GET /privacy/memories and DELETE /privacy/memories.
+       Auth headers provided by getAuthHeader() from auth.js.
+  ══════════════════════════════════════════════════════════════ -->
+  <dialog
+    id="ccMemoryModal"
+    class="cc-panel-modal"
+    aria-modal="true"
+    aria-labelledby="ccMemoryPanelTitle"
+  >
+    <div class="cc-panel-inner">
+
+      <!-- Header -->
+      <div class="cc-panel-header">
+        <span class="cc-panel-title-icon" aria-hidden="true">🧠</span>
+        <h2 class="cc-panel-title" id="ccMemoryPanelTitle">Nova's Memory</h2>
+        <button class="cc-panel-close" id="ccMemoryClose" aria-label="Close Memory panel">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+
+      <!-- Toolbar: count + refresh + delete-all -->
+      <div class="cc-panel-toolbar">
+        <span class="cc-panel-count" id="ccMemoryCount" aria-live="polite">Loading…</span>
+        <button class="cc-panel-btn" id="ccMemoryRefresh" aria-label="Refresh memories">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+            <polyline points="23 4 23 10 17 10"/>
+            <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
+          </svg>
+          Refresh
+        </button>
+        <button class="cc-panel-btn cc-panel-btn--danger" id="ccMemoryDeleteAll" aria-label="Delete all memories" disabled>
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+            <polyline points="3 6 5 6 21 6"/>
+            <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+          </svg>
+          Delete All
+        </button>
+      </div>
+
+      <!-- Confirm-delete strip (shown when Delete All is pressed) -->
+      <div class="cc-panel-confirm" id="ccMemoryConfirm" role="alert">
+        <span class="cc-panel-confirm-text">Saari memories permanently delete ho jayengi. Undo nahi hoga.</span>
+        <button class="cc-panel-btn cc-panel-btn--danger" id="ccMemoryConfirmYes">Confirm</button>
+        <button class="cc-panel-btn" id="ccMemoryConfirmNo">Cancel</button>
+      </div>
+
+      <!-- Body: memories list / loading / empty / error -->
+      <div class="cc-panel-body" id="ccMemoryBody" aria-live="polite" aria-atomic="false">
+        <!-- Populated by JS -->
+      </div>
+
+    </div>
+  </dialog>
+
+  <!-- ══════════════════════════════════════════════════════════
+       MODALS — identical to index.html so script.js works
+  ══════════════════════════════════════════════════════════════ -->
+
+  <!-- Confirmation modal (required by showConfirmation() in script.js) -->
+  <dialog id="confirmModal" class="confirm-modal" aria-modal="true" aria-labelledby="confirmTitle">
+    <div class="confirm-modal-inner">
+      <div class="confirm-icon" id="confirmIcon" aria-hidden="true">🌐</div>
+      <h2 class="confirm-title" id="confirmTitle">Kya aap sure hain?</h2>
+      <p class="confirm-body" id="confirmBody">Yeh action perform ki jayegi.</p>
+      <div class="confirm-detail" id="confirmDetail"></div>
+      <div class="confirm-actions">
+        <button class="btn btn-confirm-yes" id="confirmYesBtn">✅ Haan, karo</button>
+        <button class="btn btn-confirm-no"  id="confirmNoBtn">❌ Nahi</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Settings modal (opened by script.js's settings wiring) -->
+  <dialog id="settingsModal" class="settings-modal" aria-modal="true" aria-labelledby="settingsModalTitle">
+    <div class="settings-modal-inner">
+      <div class="settings-header">
+        <h2 class="settings-title" id="settingsModalTitle">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+            <circle cx="12" cy="12" r="3"/>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+          </svg>
+          Settings
+        </h2>
+        <button class="settings-close-btn" id="settingsCloseBtn" aria-label="Close settings">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+      <div class="settings-body">
+        <!-- Profile section -->
+        <section class="settings-section" aria-labelledby="settingsProfileHeading">
+          <h3 class="settings-section-title" id="settingsProfileHeading">Profile</h3>
+          <div class="settings-profile-card">
+            <div class="settings-profile-avatar" id="settingsAvatar" aria-hidden="true">?</div>
+            <div class="settings-profile-info">
+              <span class="settings-profile-name" id="settingsName">Loading…</span>
+              <span class="settings-profile-email" id="settingsEmail"></span>
+            </div>
+          </div>
+          <button class="settings-logout-btn" id="settingsLogoutBtn" type="button">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+              <polyline points="16 17 21 12 16 7"/>
+              <line x1="21" y1="12" x2="9" y2="12"/>
+            </svg>
+            Sign out
+          </button>
+        </section>
+        <div class="settings-divider" role="separator"></div>
+        <!-- AI settings section -->
+        <section class="settings-section" aria-labelledby="settingsAIHeading">
+          <h3 class="settings-section-title" id="settingsAIHeading">AI Settings</h3>
+          <div class="settings-row" id="settingsRowLanguage">
+            <div class="settings-row-label">
+              <span class="settings-row-name">Language</span>
+              <span class="settings-row-desc">Nova's response language</span>
+            </div>
+            <div class="settings-segmented" role="group" aria-label="Language preference">
+              <button class="seg-btn" data-pref="language" data-val="hindi"    type="button">Hindi</button>
+              <button class="seg-btn" data-pref="language" data-val="hinglish" type="button">Hinglish</button>
+              <button class="seg-btn" data-pref="language" data-val="english"  type="button">English</button>
+            </div>
+          </div>
+          <div class="settings-row">
+            <div class="settings-row-label">
+              <span class="settings-row-name">Voice Input</span>
+              <span class="settings-row-desc">Enable the mic button</span>
+            </div>
+            <button class="settings-toggle-btn" id="toggleVoiceEnabled" role="switch" aria-checked="true" type="button">
+              <span class="toggle-track"><span class="toggle-thumb"></span></span>
+            </button>
+          </div>
+          <div class="settings-row">
+            <div class="settings-row-label">
+              <span class="settings-row-name">Auto-Speak</span>
+              <span class="settings-row-desc">Read Nova's replies aloud</span>
+            </div>
+            <button class="settings-toggle-btn" id="toggleAutoSpeak" role="switch" aria-checked="true" type="button">
+              <span class="toggle-track"><span class="toggle-thumb"></span></span>
+            </button>
+          </div>
+          <div class="settings-row" id="settingsRowStyle">
+            <div class="settings-row-label">
+              <span class="settings-row-name">Response Style</span>
+              <span class="settings-row-desc">How detailed Nova's replies are</span>
+            </div>
+            <div class="settings-segmented" role="group" aria-label="Response style preference">
+              <button class="seg-btn" data-pref="response_style" data-val="short"    type="button">Short</button>
+              <button class="seg-btn" data-pref="response_style" data-val="normal"   type="button">Normal</button>
+              <button class="seg-btn" data-pref="response_style" data-val="detailed" type="button">Detailed</button>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Profile modal (opened by script.js when Profile is clicked) -->
+  <dialog id="profileModal" class="profile-modal" aria-modal="true" aria-labelledby="profileModalTitle">
+    <div class="profile-modal-inner">
+      <button class="profile-modal-close" id="profileModalClose" aria-label="Close profile">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+          <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+        </svg>
+      </button>
+      <div class="profile-modal-avatar" id="profileModalAvatar" aria-hidden="true"></div>
+      <h2 class="profile-modal-name" id="profileModalTitle">User</h2>
+      <p class="profile-modal-email" id="profileModalEmail"></p>
+      <div class="profile-modal-divider" role="separator"></div>
+      <div class="profile-modal-rows">
+        <div class="profile-modal-row">
+          <span class="pmr-label">Account</span>
+          <span class="pmr-value">Email</span>
+        </div>
+        <div class="profile-modal-row">
+          <span class="pmr-label">Theme</span>
+          <span class="pmr-value" id="profileModalTheme">Dark</span>
+        </div>
+      </div>
+      <div class="profile-modal-divider" role="separator"></div>
+      <button class="profile-modal-logout" id="profileModalLogout">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+          <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+          <polyline points="16 17 21 12 16 7"/>
+          <line x1="21" y1="12" x2="9" y2="12"/>
+        </svg>
+        Sign out
+      </button>
+    </div>
+  </dialog>
+
+  <!-- ══════════════════════════════════════════════════════════
+       TOOLS PANEL — right-side drawer dialog
+       Uses GET /tools (public, no auth needed).
+       Clicking a tool inserts an example prompt into the chat input.
+  ══════════════════════════════════════════════════════════════ -->
+  <dialog
+    id="ccToolsModal"
+    class="cc-panel-modal"
+    aria-modal="true"
+    aria-labelledby="ccToolsPanelTitle"
+  >
+    <div class="cc-panel-inner">
+
+      <!-- Header -->
+      <div class="cc-panel-header">
+        <span class="cc-panel-title-icon" aria-hidden="true">⚙</span>
+        <h2 class="cc-panel-title" id="ccToolsPanelTitle">Available Tools</h2>
+        <button class="cc-panel-close" id="ccToolsClose" aria-label="Close Tools panel">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+
+      <!-- Category filter tabs -->
+      <div class="cc-tool-tabs" id="ccToolTabsBar" role="tablist" aria-label="Filter tools by category">
+        <button class="cc-tool-tab active" data-filter="all"     role="tab" aria-selected="true">All</button>
+        <button class="cc-tool-tab"        data-filter="browser" role="tab" aria-selected="false">Browser</button>
+        <button class="cc-tool-tab"        data-filter="server"  role="tab" aria-selected="false">Server</button>
+      </div>
+
+      <!-- Toolbar: count -->
+      <div class="cc-panel-toolbar">
+        <span class="cc-panel-count" id="ccToolsPanelCount" aria-live="polite">Loading…</span>
+        <button class="cc-panel-btn" id="ccToolsRefresh" aria-label="Refresh tools list">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+            <polyline points="23 4 23 10 17 10"/>
+            <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
+          </svg>
+          Refresh
+        </button>
+      </div>
+
+      <!-- Body: tool items / loading / error -->
+      <div class="cc-panel-body" id="ccToolsBody" aria-live="polite" aria-atomic="false">
+        <!-- Populated by JS -->
+      </div>
+
+      <!-- Footer hint -->
+      <div style="padding:10px 20px 14px;font-size:0.68rem;color:var(--cc-text-dim);border-top:1px solid var(--cc-border);flex-shrink:0;line-height:1.5;">
+        Click a tool to insert an example prompt into the chat input. You still confirm and send.
+      </div>
+
+    </div>
+  </dialog>
+
+  <!-- Visually hidden utility -->
+  <style>.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}</style>
+
+  <!-- ══════════════════════════════════════════════════════════
+       SCRIPTS — same load order as index.html
+  ══════════════════════════════════════════════════════════════ -->
+  <script src="config.js"></script>
+  <script src="auth.js"></script>
+  <script src="prefs.js"></script>
+  <script src="script.js"></script>
+  <script src="voice_state.js"></script>
+  <script src="wake_mode.js"></script>
+
+  <!-- ══════════════════════════════════════════════════════════
+       COMMAND CENTER — shell-specific JS
+       Runs after script.js so all Nova functions are available.
+  ══════════════════════════════════════════════════════════════ -->
+  <script>
+  'use strict';
+
+  // ── 1. Mobile nav open/close ──────────────────────────────
+  function ccOpenNav() {
+    const nav = document.getElementById('ccNav');
+    const overlay = document.getElementById('ccNavOverlay');
+    const btn = document.getElementById('ccHamburger');
+    if (!nav) return;
+    nav.classList.add('open');
+    overlay.classList.add('visible');
+    btn.setAttribute('aria-expanded', 'true');
+  }
+
+  function ccClosNav() {
+    const nav = document.getElementById('ccNav');
+    const overlay = document.getElementById('ccNavOverlay');
+    const btn = document.getElementById('ccHamburger');
+    if (!nav) return;
+    nav.classList.remove('open');
+    overlay.classList.remove('visible');
+    if (btn) btn.setAttribute('aria-expanded', 'false');
+  }
+
+  document.getElementById('ccHamburger').addEventListener('click', () => {
+    const nav = document.getElementById('ccNav');
+    nav.classList.contains('open') ? ccClosNav() : ccOpenNav();
+  });
+
+  // ── 2. Profile menu (CC version) ─────────────────────────
+  // The CC profile popup is separate from index.html's .profile-menu
+  // but needs the same theme/settings/logout wiring.
+  let _ccMenuOpen = false;
+
+  function _ccToggleMenu() {
+    _ccMenuOpen ? _ccCloseMenu() : _ccOpenMenu();
+  }
+
+  function _ccOpenMenu() {
+    const menu = document.getElementById('ccProfileMenu');
+    const trigger = document.getElementById('ccProfileTrigger');
+    if (!menu) return;
+    _ccMenuOpen = true;
+    menu.removeAttribute('hidden');
+    trigger.setAttribute('aria-expanded', 'true');
+  }
+
+  function _ccCloseMenu() {
+    const menu = document.getElementById('ccProfileMenu');
+    const trigger = document.getElementById('ccProfileTrigger');
+    if (!menu) return;
+    _ccMenuOpen = false;
+    menu.setAttribute('hidden', '');
+    trigger.setAttribute('aria-expanded', 'false');
+  }
+
+  // Click trigger
+  document.getElementById('ccProfileTrigger').addEventListener('click', (e) => {
+    // Don't fire if clicking directly inside the already-open menu
+    if (e.target.closest('#ccProfileMenu') && _ccMenuOpen) return;
+    _ccToggleMenu();
+  });
+
+  // Keyboard open
+  document.getElementById('ccProfileTrigger').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); _ccToggleMenu(); }
+  });
+
+  // Close on outside click
+  document.addEventListener('click', (e) => {
+    if (_ccMenuOpen && !e.target.closest('#ccProfileTrigger')) _ccCloseMenu();
+  });
+
+  // Close on Escape
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && _ccMenuOpen) _ccCloseMenu();
+  });
+
+  // Wire CC menu items to the same functions as index.html menu items
+  document.getElementById('ccMenuTheme').addEventListener('click', () => {
+    toggleTheme();   // from script.js
+    _ccCloseMenu();
+  });
+
+  document.getElementById('ccMenuSettings').addEventListener('click', () => {
+    _ccCloseMenu();
+    // Open settings modal — same approach as index.html's #menuItemSettings
+    const modal = document.getElementById('settingsModal');
+    if (modal && typeof modal.showModal === 'function') {
+      // Populate settings modal fields (same as script.js Phase 6 logic)
+      _populateSettingsModal();
+      modal.showModal();
+    }
+  });
+
+  document.getElementById('ccMenuLogout').addEventListener('click', () => {
+    _ccCloseMenu();
+    if (typeof logout === 'function') logout();
+  });
+
+  // ── 3. Voice visualizer sync ──────────────────────────────
+  // Handled by voice_state.js + the nova:voicestate event listener below.
+
+  // ── 4. Status rail — service checks ──────────────────────
+  // Sync the service pills with the connection check that runs in script.js.
+  // We watch for statusBar class changes (online/offline/checking) to update
+  // the right rail.
+
+  function _syncServiceStatus() {
+    const bar = document.getElementById('statusBar');
+    const backendPill = document.getElementById('ccServiceBackend');
+    const groqPill = document.getElementById('ccServiceGroq');
+    const authPill = document.getElementById('ccServiceAuth');
+    const aiLabel = document.getElementById('ccAiStateLabel');
+    const topbarDot = document.getElementById('ccTopbarDot');
+    const offlineBanner = document.getElementById('ccOfflineBanner');
+
+    if (!bar || !backendPill) return;
+
+    const isOnline = bar.classList.contains('online');
+    const isOffline = bar.classList.contains('offline');
+
+    if (isOnline) {
+      backendPill.className = 'cc-service-pill online';
+      backendPill.textContent = 'Online';
+      groqPill.className = 'cc-service-pill online';
+      groqPill.textContent = 'Active';
+      authPill.className = 'cc-service-pill online';
+      authPill.textContent = 'Online';
+      if (aiLabel) aiLabel.textContent = 'Online';
+      if (topbarDot) topbarDot.className = 'cc-topbar-status online';
+      if (offlineBanner) offlineBanner.hidden = true;
+    } else if (isOffline) {
+      backendPill.className = 'cc-service-pill offline';
+      backendPill.textContent = 'Offline';
+      groqPill.className = 'cc-service-pill standby';
+      groqPill.textContent = 'Standby';
+      authPill.className = 'cc-service-pill standby';
+      authPill.textContent = 'Standby';
+      if (aiLabel) aiLabel.textContent = 'Offline';
+      if (topbarDot) topbarDot.className = 'cc-topbar-status offline';
+      if (offlineBanner) offlineBanner.hidden = false;
+    } else {
+      backendPill.className = 'cc-service-pill standby';
+      backendPill.textContent = 'Checking…';
+      if (topbarDot) topbarDot.className = 'cc-topbar-status checking';
+      if (offlineBanner) offlineBanner.hidden = true;
+    }
+  }
+
+  // Poll the statusBar class every 2 s (checkConnection() fires every 30 s)
+  setInterval(_syncServiceStatus, 2000);
+  // Also fire immediately after a short delay (allow script.js to set it first)
+  setTimeout(_syncServiceStatus, 1500);
+
+  // ── 5. Settings modal populate helper ────────────────────
+  // script.js's Phase-6 code wires the full settings modal on index.html.
+  // We define a minimal population shim here so the CC "Settings" menu item
+  // works without duplicating all of script.js's Phase-6 DOM wiring.
+  // The real seg-btn listeners and toggles are attached by script.js — we
+  // just need to fill in the user name / avatar.
+  function _populateSettingsModal() {
+    const user = (typeof getUser === 'function') ? getUser() : null;
+    const dn = (typeof getDisplayName === 'function') ? getDisplayName() : null;
+
+    const nameEl = document.getElementById('settingsName');
+    const emailEl = document.getElementById('settingsEmail');
+    const avatarEl = document.getElementById('settingsAvatar');
+
+    if (nameEl)  nameEl.textContent  = dn || user?.full_name || 'User';
+    if (emailEl) emailEl.textContent = user?.email || '';
+    if (avatarEl) {
+      avatarEl.textContent = (dn || user?.full_name || 'U').charAt(0).toUpperCase();
+    }
+  }
+
+  // ── 6. Close mobile nav when a conversation is selected ──
+  // Patch loadConversations so the nav auto-closes after picking a conv.
+  const _origSelectConv = window.selectConversation;
+  if (typeof _origSelectConv === 'function') {
+    window.selectConversation = async function(convId, title) {
+      ccClosNav();
+      return _origSelectConv(convId, title);
+    };
+  }
+
+  // Also close nav when New Chat is clicked on mobile
+  document.getElementById('ccNewChatBtn').addEventListener('click', () => {
+    ccClosNav();
+  });
+
+  // ── 7. Quick command chips ────────────────────────────────
+  // useSuggestion() in script.js reads .chip-text, which the quick buttons
+  // also contain, so they work automatically via the existing onclick.
+
+  // ── 8. Voice state → visualizer ──────────────────────────
+  // Reacts to CustomEvents fired by voice_state.js.
+  // Updates the orb icon, the label below the orb, and the compact
+  // status text in the header. CSS handles all animations automatically
+  // via data-voice-state on <html> (set by voice_state.js).
+
+  const _VIS_CONFIG = {
+    idle:      { icon: '🎙', label: 'Ready',       headerText: 'Ready'       },
+    listening: { icon: '🎤', label: 'Listening…',  headerText: 'Listening…'  },
+    thinking:  { icon: '⚙',  label: 'Thinking…',   headerText: 'Thinking…'   },
+    speaking:  { icon: '🔊', label: 'Speaking…',   headerText: 'Speaking…'   },
+  };
+
+  const _visIcon       = document.getElementById('ccVisIcon');
+  const _visLabel      = document.getElementById('ccVisLabel');
+  const _headerText    = document.getElementById('ccVoiceStatusText');
+
+  function _applyVoiceState(state) {
+    const cfg = _VIS_CONFIG[state] || _VIS_CONFIG.idle;
+
+    if (_visIcon)    _visIcon.textContent    = cfg.icon;
+    if (_visLabel)   _visLabel.textContent   = cfg.label;
+    if (_headerText) _headerText.textContent = cfg.headerText;
+  }
+
+  // Apply immediately using the current state (voice_state.js may have
+  // already set it before this script runs — handle both orderings).
+  if (window.novaVoiceState) {
+    _applyVoiceState(window.novaVoiceState.current);
+  }
+
+  // Listen for future state changes
+  window.addEventListener('nova:voicestate', (e) => {
+    _applyVoiceState(e.detail.state);
+  });
+
+  // ── 9. Ready Mode — button wiring + event reactions ──────
+  // Runs after wake_mode.js so novaWakeMode is available.
+
+  const _readyBtn       = document.getElementById('ccReadyBtn');
+  const _readyBtnSub    = document.getElementById('ccReadyBtnSub');
+  const _readyBanner    = document.getElementById('ccReadyBanner');
+  const _readyBannerX   = document.getElementById('ccReadyBannerClose');
+
+  // Extend the VIS_CONFIG to include the 'ready' state from wake_mode.js
+  _VIS_CONFIG['ready'] = { icon: '👂', label: 'Ready…',  headerText: 'Ready…' };
+
+  function _updateReadyBtn(enabled, wakeSub) {
+    if (!_readyBtn) return;
+    _readyBtn.classList.toggle('active', enabled);
+    _readyBtn.setAttribute('aria-pressed', String(enabled));
+    _readyBtn.setAttribute('aria-label',
+      enabled ? 'Disable Ready Mode' : 'Enable Ready Mode — listen for Hey Nova');
+    if (_readyBtnSub) {
+      _readyBtnSub.textContent = wakeSub ||
+        (enabled ? 'Listening for "Hey Nova"…' : 'Click to enable');
+    }
+  }
+
+  function _updateReadyBanner(visible, text) {
+    if (!_readyBanner) return;
+    _readyBanner.classList.toggle('visible', visible);
+    // Update banner text if provided
+    if (text !== undefined) {
+      const textEl = document.getElementById('ccReadyBannerText');
+      if (textEl) textEl.innerHTML = text;
+    }
+  }
+
+  // Initialise — check support
+  if (window.novaWakeMode && !window.novaWakeMode.supported) {
+    if (_readyBtn) {
+      _readyBtn.classList.add('unsupported');
+      if (_readyBtnSub) _readyBtnSub.textContent = 'Chrome/Edge only';
+      _readyBtn.title = 'Speech recognition not supported in this browser';
+    }
+  }
+
+  // Button click
+  if (_readyBtn) {
+    _readyBtn.addEventListener('click', () => {
+      if (!window.novaWakeMode || !window.novaWakeMode.supported) return;
+      window.novaWakeMode.toggle();
+    });
+  }
+
+  // Banner "Disable" button
+  if (_readyBannerX) {
+    _readyBannerX.addEventListener('click', () => {
+      if (window.novaWakeMode && window.novaWakeMode.enabled) {
+        window.novaWakeMode.stop();
+      }
+    });
+  }
+
+  // React to wake mode events
+  window.addEventListener('nova:wakemode', (e) => {
+    const action = e.detail?.action;
+
+    switch (action) {
+      case 'enabled':
+        _updateReadyBtn(true, 'Listening for "Hey Nova"…');
+        _updateReadyBanner(true,
+          '<strong>Ready Mode active</strong> — say <strong>"Hey Nova"</strong> to activate, or type normally.');
+        break;
+
+      case 'disabled':
+        _updateReadyBtn(false, 'Click to enable');
+        _updateReadyBanner(false);
+        break;
+
+      case 'wake_listening_start':
+        _updateReadyBtn(true, 'Listening for "Hey Nova"…');
+        break;
+
+      case 'activated':
+        // Nova heard the activation phrase — update banner to show command-awaiting state
+        _updateReadyBtn(true, 'Activated — awaiting your command…');
+        _updateReadyBanner(true,
+          '👂 <strong>Nova is listening</strong> — speak your command now (30 s window).');
+        _applyVoiceState('ready');
+        break;
+
+      case 'timeout':
+        // No command received — back to background listening
+        _updateReadyBtn(true, 'Listening for "Hey Nova"…');
+        _updateReadyBanner(true,
+          '<strong>Ready Mode active</strong> — say <strong>"Hey Nova"</strong> to activate, or type normally.');
+        _applyVoiceState('idle');
+        break;
+
+      case 'mic_denied':
+        _updateReadyBtn(false, 'Mic permission denied');
+        _updateReadyBanner(false);
+        // Show a prominent error in chat with recovery steps
+        if (typeof addMessage === 'function') {
+          addMessage(
+            '🚫 Mic permission deny ki gayi.\n\nReady Mode enable karne ke liye:\n' +
+            '1. Address bar mein lock/mic icon par click karo\n' +
+            '2. Microphone → Allow select karo\n' +
+            '3. Page reload karo, phir dobara "Hey Nova" button dabao.',
+            'error'
+          );
+        }
+        break;
+
+      case 'unsupported':
+        if (_readyBtn) _readyBtn.classList.add('unsupported');
+        if (_readyBtnSub) _readyBtnSub.textContent = 'Chrome/Edge only';
+        break;
+    }
+  });
+
+  // ── 10. Memory Panel ─────────────────────────────────────────
+  // Opens from the Memory nav button in the left nav.
+  // Fetches GET /privacy/memories and renders real data.
+  // Delete-all calls DELETE /privacy/memories with confirmation.
+
+  const _memModal     = document.getElementById('ccMemoryModal');
+  const _memClose     = document.getElementById('ccMemoryClose');
+  const _memRefresh   = document.getElementById('ccMemoryRefresh');
+  const _memDeleteAll = document.getElementById('ccMemoryDeleteAll');
+  const _memConfirm   = document.getElementById('ccMemoryConfirm');
+  const _memConfirmY  = document.getElementById('ccMemoryConfirmYes');
+  const _memConfirmN  = document.getElementById('ccMemoryConfirmNo');
+  const _memBody      = document.getElementById('ccMemoryBody');
+  const _memCount     = document.getElementById('ccMemoryCount');
+  const _navMemory    = document.getElementById('ccNavMemory');
+
+  // ── Open / close ─────────────────────────────────────────────
+  function _openMemoryPanel() {
+    if (!_memModal) return;
+    _memConfirm.classList.remove('visible');
+    _memModal.showModal();
+    _loadMemories();
+    ccClosNav();  // close mobile nav if open
+  }
+
+  function _closeMemoryPanel() {
+    if (!_memModal) return;
+    _memConfirm.classList.remove('visible');
+    _memModal.close();
+  }
+
+  if (_navMemory)  _navMemory.addEventListener('click', _openMemoryPanel);
+  if (_memClose)   _memClose.addEventListener('click',  _closeMemoryPanel);
+
+  // Close on backdrop click (the <dialog> element itself, not the inner panel)
+  if (_memModal) {
+    _memModal.addEventListener('click', (e) => {
+      if (e.target === _memModal) _closeMemoryPanel();
+    });
+  }
+
+  // ── Render helpers ───────────────────────────────────────────
+
+  function _memShowSkeleton() {
+    _memBody.innerHTML =
+      `<div class="cc-panel-skeleton">` +
+        `<div class="cc-panel-skeleton-row"></div>` +
+        `<div class="cc-panel-skeleton-row"></div>` +
+        `<div class="cc-panel-skeleton-row"></div>` +
+      `</div>`;
+    _memCount.textContent = 'Loading…';
+    if (_memDeleteAll) _memDeleteAll.disabled = true;
+  }
+
+  function _memShowEmpty() {
+    _memBody.innerHTML =
+      `<div class="cc-panel-empty">` +
+        `<div class="cc-panel-empty-icon">🧠</div>` +
+        `<div class="cc-panel-empty-title">No memories yet</div>` +
+        `<div class="cc-panel-empty-sub">` +
+          `Tell Nova to remember something, e.g. ` +
+          `<em>"Remember my favourite city is Jaipur"</em>` +
+        `</div>` +
+      `</div>`;
+    _memCount.textContent = '0 memories';
+    if (_memDeleteAll) _memDeleteAll.disabled = true;
+  }
+
+  function _memShowError(msg) {
+    _memBody.innerHTML =
+      `<div class="cc-panel-error">` +
+        `<span aria-hidden="true">⚠️</span>` +
+        `<span>${_ccEsc(msg || 'Could not load memories.')}</span>` +
+      `</div>`;
+    _memCount.textContent = 'Error';
+    if (_memDeleteAll) _memDeleteAll.disabled = true;
+  }
+
+  function _memRenderList(memories) {
+    if (!memories || memories.length === 0) { _memShowEmpty(); return; }
+
+    const frag = document.createDocumentFragment();
+    memories.forEach(m => {
+      const item = document.createElement('div');
+      item.className = 'cc-memory-item';
+
+      const updatedDate = m.updated_at
+        ? new Date(m.updated_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
+        : '';
+
+      item.innerHTML =
+        `<span class="cc-memory-icon" aria-hidden="true">💡</span>` +
+        `<div class="cc-memory-content">` +
+          `<div class="cc-memory-key">${_ccEsc(m.key)}</div>` +
+          `<div class="cc-memory-value">${_ccEsc(m.value)}</div>` +
+          (updatedDate ? `<div class="cc-memory-meta">Updated ${_ccEsc(updatedDate)} · via ${_ccEsc(m.source || 'agent')}</div>` : '') +
+        `</div>`;
+
+      frag.appendChild(item);
+    });
+
+    _memBody.innerHTML = '';
+    _memBody.appendChild(frag);
+
+    const n = memories.length;
+    _memCount.textContent = `${n} memor${n === 1 ? 'y' : 'ies'}`;
+    if (_memDeleteAll) _memDeleteAll.disabled = false;
+  }
+
+  // XSS-safe escaping (same logic as escHtml in script.js but locally scoped)
+  function _ccEsc(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  // ── Fetch memories ───────────────────────────────────────────
+  async function _loadMemories() {
+    _memShowSkeleton();
+
+    const auth = (typeof getAuthHeader === 'function') ? getAuthHeader() : null;
+    if (!auth) {
+      _memShowError('Please log in to view memories.');
+      return;
+    }
+
+    try {
+      const res = await fetch(`${window.API_BASE_URL}/privacy/memories`, {
+        method:  'GET',
+        headers: { 'Authorization': auth },
+        signal:  AbortSignal.timeout(10_000),
+      });
+
+      if (!res.ok) {
+        _memShowError(`Failed to load memories (${res.status}).`);
+        return;
+      }
+
+      const data = await res.json();
+      _memRenderList(data.memories || []);
+
+    } catch (err) {
+      if (err.name === 'AbortError' || err.name === 'TimeoutError') {
+        _memShowError('Request timed out. Please try again.');
+      } else {
+        _memShowError('Network error. Backend check karo.');
+      }
+    }
+  }
+
+  // ── Refresh button ────────────────────────────────────────────
+  if (_memRefresh) _memRefresh.addEventListener('click', () => {
+    _memConfirm.classList.remove('visible');
+    _loadMemories();
+  });
+
+  // ── Delete all — two-step confirmation ───────────────────────
+  if (_memDeleteAll) _memDeleteAll.addEventListener('click', () => {
+    _memConfirm.classList.add('visible');
+    _memBody.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+
+  if (_memConfirmN) _memConfirmN.addEventListener('click', () => {
+    _memConfirm.classList.remove('visible');
+  });
+
+  if (_memConfirmY) _memConfirmY.addEventListener('click', async () => {
+    _memConfirm.classList.remove('visible');
+    if (_memDeleteAll) _memDeleteAll.disabled = true;
+    _memCount.textContent = 'Deleting…';
+
+    const auth = (typeof getAuthHeader === 'function') ? getAuthHeader() : null;
+    if (!auth) { _memShowError('Not authenticated.'); return; }
+
+    try {
+      const res = await fetch(`${window.API_BASE_URL}/privacy/memories`, {
+        method:  'DELETE',
+        headers: { 'Authorization': auth, 'Content-Type': 'application/json' },
+        signal:  AbortSignal.timeout(10_000),
+      });
+
+      if (!res.ok) {
+        _memShowError(`Delete failed (${res.status}).`);
+        return;
+      }
+
+      const data = await res.json();
+      // Show empty state; count is now 0
+      _memShowEmpty();
+      _memCount.textContent = `Deleted ${data.deleted_count ?? ''} memories`;
+
+    } catch (err) {
+      _memShowError('Delete failed. Please try again.');
+    }
+  });
+
+  // ══════════════════════════════════════════════════════════
+  // PHASE 5 — Tools panel + live status data
+  // ══════════════════════════════════════════════════════════
+
+  // ── 11. Load live data from GET / ────────────────────────
+  // Fetches the backend health endpoint on page load and updates:
+  //   - AI Status card model badges
+  //   - Services card session + android rows (combined with device poll)
+  // Also syncs the chip grid from GET /tools.
+
+  async function _fetchHealthData() {
+    const primEl    = document.getElementById('ccModelPrimary');
+    const fallEl    = document.getElementById('ccModelFallback');
+    const verEl     = document.getElementById('ccApiVersion');
+
+    try {
+      const res = await fetch(`${window.API_BASE_URL}/`, {
+        method: 'GET',
+        signal: AbortSignal.timeout(6000),
+      });
+      if (!res.ok) return;
+
+      const data = await res.json();
+
+      // Model badges — strip the "openai/" prefix for display brevity
+      function _shortModel(m) {
+        if (!m) return '—';
+        return m.replace(/^(openai|meta-llama|google|qwen)\//i, '');
+      }
+
+      if (primEl) {
+        primEl.textContent = _shortModel(data.model);
+        primEl.classList.remove('loading');
+      }
+      if (fallEl) {
+        fallEl.textContent = _shortModel(data.fallback_model);
+        fallEl.classList.remove('loading');
+      }
+      if (verEl) {
+        verEl.textContent = data.version ? `v${data.version}` : '—';
+        verEl.classList.remove('loading');
+      }
+
+    } catch { /* non-fatal */ }
+  }
+
+  // ── 12. Session status row ───────────────────────────────
+  function _updateSessionStatus() {
+    const pill = document.getElementById('ccServiceSession');
+    if (!pill) return;
+
+    if (typeof isLoggedIn === 'function' && isLoggedIn()) {
+      const user = (typeof getUser === 'function') ? getUser() : null;
+      pill.className = 'cc-service-pill online';
+      pill.textContent = user?.email ? user.email.split('@')[0] : 'Active';
+    } else {
+      pill.className = 'cc-service-pill offline';
+      pill.textContent = 'Not signed in';
+    }
+  }
+
+  // ── 13. Android device status from GET /device/status (+ /device/devices for last_seen) ────
+  async function _fetchDeviceStatus() {
+    const androidPill    = document.getElementById('ccServiceAndroid');
+    const detailRow      = document.getElementById('ccAndroidDetailRow');
+    const lastSeenEl     = document.getElementById('ccAndroidLastSeen');
+    const toolsRow       = document.getElementById('ccAndroidToolsRow');
+    const toolsListEl    = document.getElementById('ccAndroidToolsList');
+    if (!androidPill) return;
+
+    try {
+      // Public status check — always works, no auth required
+      const res = await fetch(`${window.API_BASE_URL}/device/status`, {
+        method: 'GET',
+        signal: AbortSignal.timeout(5000),
+      });
+      if (!res.ok) {
+        // Backend responded but with an error — show Offline honestly
+        androidPill.className = 'cc-service-pill offline';
+        androidPill.textContent = 'Offline';
+        if (detailRow) detailRow.hidden = true;
+        if (toolsRow)  toolsRow.hidden  = true;
+        return;
+      }
+
+      const data = await res.json();
+
+      if (data.device_connected) {
+        androidPill.className = 'cc-service-pill online';
+        androidPill.textContent = data.device_name ? data.device_name : 'Connected';
+
+        // Show tools available row
+        if (toolsRow && toolsListEl) {
+          const tools = data.android_tools_available || [];
+          if (tools.length > 0) {
+            // Map tool names to short labels
+            const shortLabels = {
+              CALL_CONTACT: 'Call', SEND_SMS: 'SMS', SEND_MESSAGE: 'SMS',
+              SET_ALARM: 'Alarm', GET_CONTACTS: 'Contacts',
+              PLAY_YOUTUBE: 'YouTube', OPEN_APP: 'Apps',
+            };
+            const unique = [...new Set(tools.map(t => shortLabels[t] || t))];
+            toolsListEl.textContent = unique.join(' · ');
+            toolsRow.hidden = false;
+          }
+        }
+      } else {
+        androidPill.className = 'cc-service-pill offline';
+        androidPill.textContent = 'Offline';
+        if (detailRow) detailRow.hidden = true;
+        if (toolsRow)  toolsRow.hidden  = true;
+      }
+    } catch {
+      // Network error — could not reach backend at all
+      // Don't change the pill if it's already showing a real state;
+      // just leave it as-is so a brief connectivity hiccup doesn't flicker to Offline.
+    }
+
+    // Authenticated detail fetch — adds last_seen when logged in
+    // Uses GET /device/devices which requires a valid user JWT
+    const auth = (typeof getAuthHeader === 'function') ? getAuthHeader() : null;
+    if (!auth || !detailRow) return;
+
+    try {
+      const devRes = await fetch(`${window.API_BASE_URL}/device/devices`, {
+        method:  'GET',
+        headers: { 'Authorization': auth },
+        signal:  AbortSignal.timeout(5000),
+      });
+      if (!devRes.ok) return;
+
+      const devData = await devRes.json();
+      const devices = devData.devices || [];
+      if (!devices.length) return;
+
+      // Show the most-recently-seen device's last_seen time
+      const sorted = [...devices].sort((a, b) => (b.last_seen || 0) - (a.last_seen || 0));
+      const first  = sorted[0];
+      if (first && first.last_seen) {
+        const relTime = _relativeTime(first.last_seen);
+        if (lastSeenEl) lastSeenEl.textContent = relTime;
+        detailRow.hidden = false;
+      }
+    } catch { /* non-fatal — detail is optional */ }
+  }
+
+  /** Format a Unix timestamp as a relative time string ("2 min ago", "just now"). */
+  function _relativeTime(unixSec) {
+    const diffSec = Math.floor(Date.now() / 1000 - unixSec);
+    if (diffSec < 10)   return 'just now';
+    if (diffSec < 60)   return `${diffSec}s ago`;
+    if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
+    if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h ago`;
+    return `${Math.floor(diffSec / 86400)}d ago`;
+  }
+
+  // ── 14. Live chip grid from GET /tools ───────────────────
+  // Maps tool names to display labels and icons.
+  const _TOOL_DISPLAY = {
+    GET_WEATHER:      { icon: '☀',  label: 'Weather'   },
+    PLAY_YOUTUBE:     { icon: '▶',  label: 'YouTube'   },
+    SEARCH_YOUTUBE:   { icon: '🔍', label: 'Search YT' },
+    OPEN_WEBSITE:     { icon: '🌐', label: 'Browser'   },
+    WHATSAPP_MESSAGE: { icon: '💬', label: 'WhatsApp'  },
+    PHONE_CALL:       { icon: '📞', label: 'Call'      },
+    SEND_EMAIL:       { icon: '📧', label: 'Email'     },
+    SAVE_MEMORY:      { icon: '💾', label: 'Save Mem'  },
+    RECALL_MEMORY:    { icon: '🧠', label: 'Memory'    },
+    DELETE_MEMORY:    { icon: '🗑', label: 'Del Mem'   },
+    ANALYZE_IMAGE:    { icon: '🖼', label: 'Vision'    },
+  };
+
+  async function _fetchAndUpdateToolChips() {
+    const grid       = document.getElementById('ccToolsChipGrid');
+    const countLabel = document.getElementById('ccToolsCount');
+    if (!grid) return;
+
+    try {
+      const res = await fetch(`${window.API_BASE_URL}/tools`, {
+        method: 'GET',
+        signal: AbortSignal.timeout(6000),
+      });
+      if (!res.ok) return;
+
+      const data = await res.json();
+      const tools = data.tools || [];
+      if (!tools.length) return;
+
+      // Update chip grid
+      const frag = document.createDocumentFragment();
+      tools.forEach(t => {
+        const display = _TOOL_DISPLAY[t.name] || { icon: '⚙', label: t.name };
+        const chip = document.createElement('span');
+        chip.className = 'cc-tool-chip';
+        chip.setAttribute('title', t.description || t.name);
+        chip.textContent = `${display.icon} ${display.label}`;
+        frag.appendChild(chip);
+      });
+      grid.innerHTML = '';
+      grid.appendChild(frag);
+
+      if (countLabel) countLabel.textContent = `(${tools.length})`;
+
+    } catch { /* non-fatal — static chips remain */ }
+  }
+
+  // Run all status fetches on load
+  // Also warn in console if API_BASE_URL is still pointing to production —
+  // the most common reason device status shows "Offline" in local dev.
+  setTimeout(() => {
+    const apiUrl = window.API_BASE_URL || '';
+    if (apiUrl.includes('onrender.com') || apiUrl.includes('render.com')) {
+      console.warn(
+        '[Nova CC] API_BASE_URL is pointing to production Render:', apiUrl,
+        '\nFor local dev, change config.js line 10 to: window.API_BASE_URL = "http://127.0.0.1:8000";',
+        '\nAndroid Device will show Offline because the production server has no registered devices.'
+      );
+    }
+    _fetchHealthData();
+    _fetchDeviceStatus();
+    _updateSessionStatus();
+    _fetchAndUpdateToolChips();
+  }, 1800);
+
+  // Refresh device status every 8 s — fast enough to reflect a device coming online
+  // without hammering the backend (the heartbeat timeout is 60 s).
+  setInterval(_fetchDeviceStatus, 8_000);
+  // Refresh session status every 15 s (token may refresh silently)
+  setInterval(_updateSessionStatus, 15_000);
+
+  // Also update session status when enhanced _syncServiceStatus runs
+  const _origSync = _syncServiceStatus;
+
+  // ── 15. Tools Panel ──────────────────────────────────────
+  // Opens from the Tools nav button.
+  // Fetches GET /tools, renders each tool with category tabs.
+  // Clicking a tool inserts an example prompt.
+
+  const _toolsModal    = document.getElementById('ccToolsModal');
+  const _toolsClose    = document.getElementById('ccToolsClose');
+  const _toolsBody     = document.getElementById('ccToolsBody');
+  const _toolsCount    = document.getElementById('ccToolsPanelCount');
+  const _toolsRefresh  = document.getElementById('ccToolsRefresh');
+  const _toolsTabsBar  = document.getElementById('ccToolTabsBar');
+  const _navTools      = document.getElementById('ccNavTools');
+
+  // All fetched tools — stored here for filter re-renders
+  let _allTools = [];
+  let _activeFilter = 'all';
+
+  // Example prompts for the Try It feature
+  const _TOOL_EXAMPLES = {
+    GET_WEATHER:      "What's the weather in Mumbai?",
+    PLAY_YOUTUBE:     "Play Arijit Singh songs on YouTube",
+    SEARCH_YOUTUBE:   "Search YouTube for cooking tutorials",
+    OPEN_WEBSITE:     "Open github.com",
+    WHATSAPP_MESSAGE: "Send WhatsApp to 919876543210 saying Hello",
+    PHONE_CALL:       "Call 919876543210",
+    SEND_EMAIL:       "Email someone@example.com about the meeting",
+    SAVE_MEMORY:      "Remember that my favourite city is Jaipur",
+    RECALL_MEMORY:    "What do you remember about me?",
+    DELETE_MEMORY:    "Forget my favourite_city",
+    ANALYZE_IMAGE:    "What is in this image?  (use the 📎 button to attach)",
+  };
+
+  // Category display names
+  const _CAT_LABEL = {
+    browser: 'Browser',
+    server:  'Server',
+    android: 'Android',
+  };
+
+  // ── Open / close ─────────────────────────────────────────
+  function _openToolsPanel() {
+    if (!_toolsModal) return;
+    _toolsModal.showModal();
+    if (!_allTools.length) _loadTools();
+    ccClosNav();
+  }
+
+  function _closeToolsPanel() {
+    if (!_toolsModal) return;
+    _toolsModal.close();
+  }
+
+  if (_navTools)   _navTools.addEventListener('click', _openToolsPanel);
+  if (_toolsClose) _toolsClose.addEventListener('click', _closeToolsPanel);
+
+  if (_toolsModal) {
+    _toolsModal.addEventListener('click', (e) => {
+      if (e.target === _toolsModal) _closeToolsPanel();
+    });
+  }
+
+  // ── Category tab filtering ───────────────────────────────
+  if (_toolsTabsBar) {
+    _toolsTabsBar.addEventListener('click', (e) => {
+      const tab = e.target.closest('.cc-tool-tab');
+      if (!tab) return;
+
+      _toolsTabsBar.querySelectorAll('.cc-tool-tab').forEach(t => {
+        t.classList.remove('active');
+        t.setAttribute('aria-selected', 'false');
+      });
+      tab.classList.add('active');
+      tab.setAttribute('aria-selected', 'true');
+
+      _activeFilter = tab.dataset.filter || 'all';
+      _renderToolList(_allTools, _activeFilter);
+    });
+  }
+
+  // ── Render helpers ───────────────────────────────────────
+  function _toolsShowSkeleton() {
+    if (!_toolsBody) return;
+    _toolsBody.innerHTML =
+      `<div class="cc-panel-skeleton">` +
+        `<div class="cc-panel-skeleton-row"></div>` +
+        `<div class="cc-panel-skeleton-row"></div>` +
+        `<div class="cc-panel-skeleton-row"></div>` +
+        `<div class="cc-panel-skeleton-row"></div>` +
+      `</div>`;
+    if (_toolsCount) _toolsCount.textContent = 'Loading…';
+  }
+
+  function _toolsShowError(msg) {
+    if (!_toolsBody) return;
+    _toolsBody.innerHTML =
+      `<div class="cc-panel-error">` +
+        `<span aria-hidden="true">⚠️</span>` +
+        `<span>${_ccEsc(msg)}</span>` +
+      `</div>`;
+    if (_toolsCount) _toolsCount.textContent = 'Error';
+  }
+
+  function _renderToolList(tools, filter) {
+    if (!_toolsBody) return;
+
+    const filtered = filter === 'all'
+      ? tools
+      : tools.filter(t => (t.category || '').toLowerCase() === filter);
+
+    if (!filtered.length) {
+      _toolsBody.innerHTML =
+        `<div class="cc-panel-empty">` +
+          `<div class="cc-panel-empty-icon">⚙</div>` +
+          `<div class="cc-panel-empty-title">No tools in this category</div>` +
+        `</div>`;
+      if (_toolsCount) _toolsCount.textContent = `0 tools`;
+      return;
+    }
+
+    const frag = document.createDocumentFragment();
+
+    filtered.forEach(t => {
+      const display   = _TOOL_DISPLAY[t.name] || { icon: '⚙', label: t.name };
+      const example   = _TOOL_EXAMPLES[t.name] || null;
+      const catLabel  = _CAT_LABEL[(t.category || '').toLowerCase()] || t.category || '';
+      const needsConf = t.requires_confirmation;
+      const inChat    = t.available_in_chat;
+
+      const item = document.createElement('div');
+      item.className = 'cc-tool-item';
+      item.setAttribute('role', 'button');
+      item.setAttribute('tabindex', '0');
+      item.setAttribute('aria-label', `${t.name}${example ? ': try it' : ''}`);
+
+      item.innerHTML =
+        `<span class="cc-tool-item-icon" aria-hidden="true">${display.icon}</span>` +
+        `<div class="cc-tool-item-info">` +
+          `<div class="cc-tool-item-name">${_ccEsc(t.name)}</div>` +
+          `<div class="cc-tool-item-desc">${_ccEsc((t.description || '').split('.')[0] + '.')}</div>` +
+          `<div class="cc-tool-item-meta">` +
+            (catLabel ? `<span class="cc-tool-badge cc-tool-badge--${(t.category||'').toLowerCase()}">${_ccEsc(catLabel)}</span>` : '') +
+            (needsConf ? `<span class="cc-tool-badge cc-tool-badge--confirm">Confirm</span>` : '') +
+            (!inChat   ? `<span class="cc-tool-badge" style="background:rgba(148,163,184,0.1);color:#94a3b8;border-color:rgba(148,163,184,0.2)">Vision only</span>` : '') +
+          `</div>` +
+          (example ? `<div class="cc-tool-hint">Try: "${_ccEsc(example)}"</div>` : '') +
+        `</div>` +
+        (example
+          ? `<span class="cc-tool-try" aria-hidden="true">` +
+              `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">` +
+                `<line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/>` +
+              `</svg>` +
+            `</span>`
+          : '');
+
+      // Click: insert example into the chat input and close the panel
+      if (example) {
+        const _insertPrompt = () => {
+          const inp = document.getElementById('userInput');
+          if (inp) {
+            inp.value = example;
+            if (typeof autoResizeTextarea === 'function') autoResizeTextarea(inp);
+            inp.focus();
+          }
+          _closeToolsPanel();
+        };
+        item.addEventListener('click', _insertPrompt);
+        item.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); _insertPrompt(); }
+        });
+      }
+
+      frag.appendChild(item);
+    });
+
+    _toolsBody.innerHTML = '';
+    _toolsBody.appendChild(frag);
+
+    const n = filtered.length;
+    if (_toolsCount) _toolsCount.textContent = `${n} tool${n !== 1 ? 's' : ''}`;
+  }
+
+  // ── Fetch tools from backend ─────────────────────────────
+  async function _loadTools() {
+    _toolsShowSkeleton();
+
+    try {
+      const res = await fetch(`${window.API_BASE_URL}/tools`, {
+        method: 'GET',
+        signal: AbortSignal.timeout(8000),
+      });
+
+      if (!res.ok) {
+        _toolsShowError(`Failed to load tools (${res.status}).`);
+        return;
+      }
+
+      const data = await res.json();
+      _allTools = data.tools || [];
+      _renderToolList(_allTools, _activeFilter);
+
+    } catch (err) {
+      if (err.name === 'AbortError' || err.name === 'TimeoutError') {
+        _toolsShowError('Request timed out. Please try again.');
+      } else {
+        _toolsShowError('Could not load tools. Backend check karo.');
+      }
+    }
+  }
+
+  // ── Refresh button ────────────────────────────────────────
+  if (_toolsRefresh) _toolsRefresh.addEventListener('click', () => {
+    _allTools = [];
+    _loadTools();
+  });
+
+  // ── 16. Route badge ──────────────────────────────────────
+  // Reads data.route from /chat responses and shows a transient pill
+  // in the center header. Shown only for non-general routes.
+  // Dismissed automatically after 4 s.
+  // script.js is NOT modified — we patch sendMessage's response handling
+  // by listening for a custom event we dispatch from the override below.
+
+  const _routeBadge   = document.getElementById('ccRouteBadge');
+  let   _routeTimer   = null;
+
+  const _ROUTE_ICONS = {
+    research: '🔍',
+    coding:   '💻',
+    tasks:    '📋',
+    memory:   '🧠',
+  };
+
+  function _showRouteBadge(route) {
+    if (!_routeBadge) return;
+    // Don't show for 'general' — it's the default, nothing to announce
+    if (!route || route === 'general') {
+      _routeBadge.hidden = true;
+      return;
+    }
+
+    const icon  = _ROUTE_ICONS[route] || '⚙';
+    const label = route.charAt(0).toUpperCase() + route.slice(1);
+
+    _routeBadge.textContent = `${icon} ${label}`;
+    _routeBadge.setAttribute('data-route', route);
+    _routeBadge.classList.remove('fading');
+    _routeBadge.hidden = false;
+
+    // Clear any previous timer
+    if (_routeTimer) clearTimeout(_routeTimer);
+
+    // Auto-dismiss after 4 s with a fade
+    _routeTimer = setTimeout(() => {
+      _routeBadge.classList.add('fading');
+      setTimeout(() => { _routeBadge.hidden = true; }, 320);
+    }, 4000);
+  }
+
+  // Intercept the fetch response in sendMessage() by patching
+  // the global handleServerResponse to also read data.route.
+  // This avoids touching script.js.
+  const _origHandleServerResponse = window.handleServerResponse;
+  if (typeof _origHandleServerResponse === 'function') {
+    window.handleServerResponse = function(data) {
+      // Show route badge if present (Command Center only — this file is not
+      // loaded on index.html so there's no cross-page bleed)
+      if (data && data.route) _showRouteBadge(data.route);
+      return _origHandleServerResponse.call(this, data);
+    };
+  }
+
+  </script>
+
+</body>
+</html>

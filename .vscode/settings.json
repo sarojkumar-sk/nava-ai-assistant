@@ -1,0 +1,44 @@
+{
+  // ── Live Server — scope to frontend/ folder only ─────────────────────────
+  //
+  // CRITICAL: Always open Live Server from the frontend/ subfolder, not from
+  // the repo root. If Live Server watches the repo root it will also watch
+  // backend/ files (device_sessions.json, __pycache__, .py files, etc.).
+  // The FastAPI backend writes device_sessions.json every 3 s while
+  // mock_device.py is running — each write triggers a full browser reload,
+  // causing the page to keep resetting (login form resets, chat clears, etc.).
+  //
+  // These settings tell Live Server to:
+  //   1. Serve from frontend/ as the root (liveServer.settings.root)
+  //   2. Ignore backend files even if accidentally started from repo root
+  //   3. Never reload on changes outside frontend/
+
+  "liveServer.settings.root": "/frontend",
+  "liveServer.settings.ignoreFiles": [
+    "**/.git/**",
+    "**/backend/**",
+    "**/android/**",
+    "**/desktop/**",
+    "**/docs/**",
+    "**/*.py",
+    "**/*.json",
+    "**/__pycache__/**",
+    "**/*.pyc",
+    "**/*.env",
+    "**/*.log",
+    "**/node_modules/**",
+    "**/venv/**",
+    "**/.venv/**"
+  ],
+
+  // ── Python / editor noise suppression ────────────────────────────────────
+  "files.exclude": {
+    "**/__pycache__": true,
+    "**/*.pyc": true
+  },
+  "search.exclude": {
+    "**/node_modules": true,
+    "**/venv": true,
+    "**/__pycache__": true
+  }
+}

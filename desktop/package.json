@@ -1,0 +1,21 @@
+{
+  "name": "nova-command-center",
+  "version": "1.0.0",
+  "description": "Nova AI Assistant — Desktop Command Center (Electron wrapper)",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dev": "electron . --inspect=5859"
+  },
+  "keywords": [
+    "nova",
+    "ai",
+    "assistant",
+    "electron"
+  ],
+  "author": "Saroj Kumar",
+  "license": "MIT",
+  "devDependencies": {
+    "electron": "^45.0.0"
+  }
+}

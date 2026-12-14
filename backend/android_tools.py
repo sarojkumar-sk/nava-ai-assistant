@@ -59,6 +59,8 @@ ANDROID_TOOL_NAMES = {
     "SEND_MESSAGE",   # alias for SEND_SMS — LLM may use either name
     "SET_ALARM",
     "GET_CONTACTS",
+    "PLAY_YOUTUBE",   # open YouTube search on device (app or browser fallback)
+    "OPEN_APP",       # launch an app by package name on device
 }
 
 # ── Default command timeout ────────────────────────────────────
@@ -190,6 +192,47 @@ class GetContactsParams(BaseModel):
             raise ValueError("query must not be empty")
         if len(v) > 100:
             raise ValueError("query too long")
+        return v
+
+
+class PlayYoutubeAndroidParams(BaseModel):
+    """
+    Open YouTube search on the device.
+    Tries the YouTube app first, falls back to the system browser.
+    """
+    query: str
+
+    @field_validator("query")
+    @classmethod
+    def validate_query(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("query must not be empty.")
+        if len(v) > 200:
+            raise ValueError("query too long (max 200 chars).")
+        return v
+
+
+class OpenAppAndroidParams(BaseModel):
+    """
+    Launch an installed app on the device by its Android package name.
+    Example package names: 'com.whatsapp', 'com.instagram.android'.
+    The app must already be installed on the device.
+    """
+    package_name: str
+
+    @field_validator("package_name")
+    @classmethod
+    def validate_package(cls, v: str) -> str:
+        v = v.strip().lower()
+        if not v:
+            raise ValueError("package_name must not be empty.")
+        # Android package names: letters, digits, dots, underscores
+        if not re.match(r'^[a-z][a-z0-9_.]{2,100}$', v):
+            raise ValueError(
+                f"package_name looks invalid: {v!r}. "
+                "Must be a valid Android package name, e.g. 'com.whatsapp'."
+            )
         return v
 
 
@@ -335,6 +378,51 @@ ANDROID_TOOL_REGISTRY: dict[str, AndroidToolDefinition] = {
         requires_device=True,
         param_model=GetContactsParams,
         required_permissions=["android.permission.READ_CONTACTS"],
+        timeout_s=15,
+    ),
+
+    "PLAY_YOUTUBE": AndroidToolDefinition(
+        name="PLAY_YOUTUBE",
+        description=(
+            "Open YouTube search on the connected Android device. "
+            "Tries the YouTube app first; falls back to the system browser if the app is not installed. "
+            "Does NOT auto-play — it opens the search results page on the device."
+        ),
+        parameters_schema={
+            "query": {
+                "type": "string",
+                "description": "YouTube search query (e.g. 'Arijit Singh songs').",
+            }
+        },
+        requires_confirmation=False,
+        requires_device=True,
+        param_model=PlayYoutubeAndroidParams,
+        required_permissions=[],
+        timeout_s=15,
+    ),
+
+    "OPEN_APP": AndroidToolDefinition(
+        name="OPEN_APP",
+        description=(
+            "Launch an installed app on the connected Android device by its package name. "
+            "Example: 'com.whatsapp' opens WhatsApp, 'com.instagram.android' opens Instagram. "
+            "The app must already be installed on the device. "
+            "Returns failed if the app is not found."
+        ),
+        parameters_schema={
+            "package_name": {
+                "type": "string",
+                "description": (
+                    "Android package name of the app to open "
+                    "(e.g. 'com.whatsapp', 'com.instagram.android', 'com.google.android.youtube'). "
+                    "Do NOT guess — ask the user if unsure."
+                ),
+            }
+        },
+        requires_confirmation=True,   # launching arbitrary apps should be confirmed
+        requires_device=True,
+        param_model=OpenAppAndroidParams,
+        required_permissions=[],
         timeout_s=15,
     ),
 }

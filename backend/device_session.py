@@ -206,6 +206,7 @@ def pop_pending_commands(device_id: str) -> list[dict]:
     """
     Atomically drain all pending commands for a device (used by poll endpoint).
     Returns empty list if device not found.
+    Also trims stale results (older than RESULT_TTL_S) to prevent unbounded growth.
     """
     session = _registry.get(device_id)
     if session is None:
@@ -213,8 +214,31 @@ def pop_pending_commands(device_id: str) -> list[dict]:
     session.touch()
     commands = list(session.pending_commands)
     session.pending_commands.clear()
+
+    # Trim results older than RESULT_TTL_S (default 1 hour).
+    # Results are keyed by command_id; each has a "received_at" Unix timestamp.
+    _trim_stale_results(session)
+
     _save_sessions()
     return commands
+
+
+# How long to keep completed results (seconds). After this, they are pruned on
+# the next poll. This prevents device_sessions.json from growing unbounded.
+RESULT_TTL_S = int(os.getenv("DEVICE_RESULT_TTL_S", str(3600)))   # 1 hour default
+
+
+def _trim_stale_results(session: "DeviceSession") -> None:
+    """Remove results older than RESULT_TTL_S from the session's results dict."""
+    cutoff = time.time() - RESULT_TTL_S
+    stale_keys = [
+        k for k, v in session.results.items()
+        if isinstance(v, dict) and v.get("received_at", 0) < cutoff
+    ]
+    for k in stale_keys:
+        del session.results[k]
+    if stale_keys:
+        logger.debug("Trimmed %d stale result(s) for device %r", len(stale_keys), session.device_id)
 
 
 def store_result(device_id: str, command_id: str, result: dict) -> bool:

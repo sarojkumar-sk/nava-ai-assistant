@@ -415,6 +415,28 @@ class SendEmailParams(BaseModel):
         return f"mailto:{self.to}{'?' + qs if qs else ''}"
 
 
+class OpenAppParams(BaseModel):
+    """Parameters for OPEN_APP — launch an allowlisted local application.
+
+    Only works in the Nova desktop app (Electron). The Electron main process
+    enforces the allowlist; the renderer cannot supply an arbitrary path.
+    """
+    app_id: str
+
+    @field_validator("app_id")
+    @classmethod
+    def validate_app_id(cls, v: str) -> str:
+        v = v.strip().lower()
+        if not v:
+            raise ValueError("app_id must not be empty.")
+        # Allow only simple lowercase identifiers
+        if not re.match(r'^[a-z][a-z0-9_]{0,40}$', v):
+            raise ValueError(
+                f"app_id must be a simple lowercase identifier (e.g. 'calculator'). Got: {v!r}"
+            )
+        return v
+
+
 class AnalyzeImageParams(BaseModel):
     """Parameters for ANALYZE_IMAGE — server-side image analysis.
 
@@ -773,6 +795,32 @@ TOOL_REGISTRY: dict[str, ToolDefinition] = {
         param_model=AnalyzeImageParams,
         # Not offered to the LLM in /chat — the /vision endpoint handles this.
         available_in_chat=False,
+    ),
+
+    "OPEN_APP": ToolDefinition(
+        name="OPEN_APP",
+        description=(
+            "Open an allowlisted local application on the user's computer. "
+            "ONLY works when the user is running the Nova desktop app (Electron). "
+            "Does NOT work in a regular web browser. "
+            "If the user has not mentioned they are using the desktop app, do NOT call this tool. "
+            "Supported app IDs: 'calculator', 'notepad', 'explorer'. "
+            "Always confirm with the user before opening."
+        ),
+        category=ToolCategory.BROWSER,
+        risk=ToolRiskLevel.MEDIUM,
+        parameters_schema={
+            "app_id": {
+                "type": "string",
+                "description": (
+                    "ID of the app to open. Must be one of the allowlisted IDs: "
+                    "'calculator', 'notepad', 'explorer'. "
+                    "Do NOT use this for launching arbitrary programs."
+                ),
+            }
+        },
+        param_model=OpenAppParams,
+        available_in_chat=True,
     ),
 }
 

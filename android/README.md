@@ -48,10 +48,95 @@ Android Companion App  ───────────────────
 | Android app → `/device/register` | `X-Admin-Key` header |
 | Android app → `/device/poll` | `X-Device-Id` + `X-Device-Token` headers |
 | Android app → `/device/result` | `X-Device-Id` + `X-Device-Token` headers |
-| Web UI → `/device/command` | `X-Admin-Key` header (never stored in browser localStorage) |
+| Web UI → `/android/dispatch` | `Authorization: Bearer <user-JWT>` |
 | Web UI → `/device/status` | Public (no auth) |
+| Web UI → `/device/devices` | `Authorization: Bearer <user-JWT>` |
 
-`NOVA_ADMIN_KEY` is a random secret set in `.env`. It is **never** sent to the browser — the web UI dispatches Android commands through the backend, not directly.
+`NOVA_ADMIN_KEY` is a random secret set in `backend/.env`. It is used only by
+the Android app when calling `/device/register`. It is **never** sent to or
+stored in the browser.
+
+The web UI dispatches Android commands through `POST /android/dispatch` using
+the user's existing login JWT — no admin key is needed in the browser.
+
+## Real-Device Setup Guide
+
+### 1. Prerequisites
+- Android Studio Hedgehog (2023.1) or later
+- Android SDK API 26+ (target API 34)
+- Kotlin 1.9+
+- A running Nova backend accessible from the phone's network
+  (use a public URL, Render deployment, or LAN IP if on the same Wi-Fi)
+
+### 2. Set `NOVA_ADMIN_KEY` on the backend
+
+In `backend/.env`, add a random secret:
+```
+NOVA_ADMIN_KEY=mysecretrandomstring123
+```
+This is required for the Android app to register. Never put this value in any
+frontend or Android code — only in the server's `.env` file.
+
+### 3. Configure the Android app
+
+Edit `android/nova_companion/app/src/main/res/values/config.xml`:
+```xml
+<string name="nova_base_url">https://your-server.com</string>
+```
+Replace `https://your-server.com` with your actual backend URL.
+
+Alternatively, set it at runtime from the app's Settings screen after first launch.
+
+### 4. Build and install the APK
+
+From Android Studio:
+1. Open `android/nova_companion/` as a project.
+2. Connect your Android device via USB with USB Debugging enabled.
+3. Build → Run (▶) or Build → Build Bundle(s)/APK(s) → Build APK(s).
+4. Install the generated APK on the device.
+
+> There is currently no pre-built APK in the repo. Build from source.
+
+### 5. Register the device
+
+On first launch, the app:
+1. Calls `POST /device/register` with `X-Admin-Key: <your NOVA_ADMIN_KEY>`.
+2. Receives a session `token` and stores it in `EncryptedSharedPreferences`.
+3. The backend logs the device as registered.
+
+The app shows "Connected" in its main screen when registration succeeds.
+
+### 6. Grant permissions
+
+- **Notification permission** (Android 13+) — accept when prompted to allow the foreground service notification.
+- **READ_CONTACTS** — required for `CALL_CONTACT` and `GET_CONTACTS`. Grant when prompted.
+- **CALL_PHONE** (optional) — only needed for `use_action_call=true` (auto-dial). The default is `ACTION_DIAL` (open dialer, user presses button), which does not require this permission.
+
+### 7. Verify the connection
+
+In the Nova Command Center (web or desktop):
+- The **Services** card should show the device name in green under "Android Device".
+- The **Last seen** row should update every few seconds while the app is polling.
+
+### 8. Available tools (via Android companion)
+
+| Tool | What it does | Confirmation |
+|---|---|---|
+| `CALL_CONTACT` | Search contacts by name or dial a number directly; opens dialer | ✅ Required |
+| `SEND_SMS` / `SEND_MESSAGE` | Opens SMS app pre-filled; user must press Send | ✅ Required |
+| `SET_ALARM` | Sets alarm via AlarmClock Intent | No |
+| `GET_CONTACTS` | Searches device contacts, returns matches | No |
+| `PLAY_YOUTUBE` | Opens YouTube search in the YouTube app or browser | No |
+| `OPEN_APP` | Launches any installed app by package name | ✅ Required |
+
+### 9. Honest limitations
+
+- **ACTION_DIAL only by default** — the dialer opens pre-filled; the user must press the green call button.
+- **SMS pre-filled only** — the SMS app opens; the user must press Send. Nova never claims "message sent."
+- **Poll latency** — commands reach the device within ~3–5 seconds (poll interval).
+- **One device at a time** — the backend routes to the first online device.
+- **No WhatsApp Intent** — WhatsApp opening is handled by the browser `wa.me` link, not the companion app.
+- **App must be foreground-compatible** — Android battery optimisation may kill the background service on some devices. Keep the app open or exclude it from battery optimisation in Settings.
 
 ## Android Project Package Layout
 
