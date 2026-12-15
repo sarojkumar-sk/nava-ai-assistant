@@ -6,7 +6,7 @@
 //   Render/prod: "https://nava-ai-assistant-1.onrender.com"
 //
 // Do NOT hardcode this URL inside script.js.
-window.API_BASE_URL = "http://127.0.0.1:8000";
+window.API_BASE_URL = "https://nava-ai-assistant-1.onrender.com";
 
 
 // ── Supabase (frontend — anon key only, safe to expose) ──────────────────────
